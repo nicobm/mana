@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = fileURLToPath(new URL('.', import.meta.url));
 const staticRoot = join(repoRoot, 'src');
 const port = Number(process.env.PORT ?? 5173);
+const host = process.env.HOST ?? '127.0.0.1';
 
 /**
  * @param {string} key
@@ -99,6 +100,18 @@ function proxyLuci(request, response, url) {
 const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? '/', `http://127.0.0.1:${port}`);
 
+  if (url.pathname === '/router-config.js') {
+    const routerHost = target ? new URL(target).hostname : '';
+    response.writeHead(200, {
+      'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'no-store',
+    });
+    response.end(
+      `globalThis.MANA_ROUTER_HOST = ${JSON.stringify(routerHost)};\n`,
+    );
+    return;
+  }
+
   if (url.pathname.startsWith('/cgi-bin/luci')) {
     proxyLuci(request, response, url);
     return;
@@ -127,7 +140,7 @@ const server = createServer(async (request, response) => {
   }
 });
 
-server.listen(port, '127.0.0.1', () => {
-  console.log(`mana: http://127.0.0.1:${port}/`);
+server.listen(port, host, () => {
+  console.log(`mana: http://${host}:${port}/`);
   console.log(target ? `LuCI proxy: ${target}` : 'LuCI proxy: disabled (use ?demo=1)');
 });

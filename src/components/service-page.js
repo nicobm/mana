@@ -1,5 +1,6 @@
 import van from '../vendor/van.js';
 import { demoMode } from '../lib/demo.js';
+import { routerHost } from '../lib/host.js';
 import { t } from '../lib/i18n.js';
 import {
   installService,
@@ -495,7 +496,7 @@ function installedView(service) {
                           `http://${
                             service.values.val.bind === 'wg'
                               ? '10.8.0.1'
-                              : location.hostname
+                              : routerHost()
                           }:${service.values.val.port}`,
                       },
                       icon('external', 15),

@@ -280,6 +280,7 @@ class DemoTests(unittest.TestCase):
             ("src/app.js", "app.js"),
             ("src/style.css", "style.css"),
             ("src/theme-init.js", "theme-init.js"),
+            ("src/router-config.js", "router-config.js"),
             ("src/lib", "lib"),
             ("src/components", "components"),
             ("src/routes", "routes"),

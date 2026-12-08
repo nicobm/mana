@@ -40,10 +40,13 @@ npm install
 npm run dev
 ```
 
+- The normal way to run mana: put `LUCI_TARGET=http://<router-ip>` in `.env`,
+  run `npm run dev`, and open <http://127.0.0.1:5173/>. The router needs only
+  stock LuCI; the local server proxies `/cgi-bin/luci`.
+- Bind to the LAN with `HOST=0.0.0.0 npm run dev` to open mana from another
+  device.
 - Demo with the dev proxy: <http://127.0.0.1:5173/?demo=1> — fake ER605, zero
   router requests.
-- Real local proxy: put `LUCI_TARGET=http://<router-ip>` in `.env`, run
-  `npm run dev`, and open <http://127.0.0.1:5173/>.
 - Type check: `npm run check` (TypeScript + JSDoc, no emit).
 - Contract validator: `npm run validate` (needs `LUCI_USER`/`LUCI_PASS` in
   `.env`).
@@ -69,7 +72,7 @@ The Python tests never contact a router. They check:
 - The generated `demo/` matches the app and forces demo mode.
 - No inline scripts; the CSP keeps `script-src 'self'`.
 
-## Deploy to the router
+## Optional: deploy to the router
 
 ```sh
 scp -r src/* root@<router-ip>:/www/mana/

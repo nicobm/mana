@@ -5,6 +5,7 @@ import uqr from '../vendor/uqr.js';
 import { icon } from '../components/icons.js';
 import { serviceHeader, servicePage } from '../components/service-page.js';
 import { t } from '../lib/i18n.js';
+import { routerHost } from '../lib/host.js';
 import { route } from '../lib/router.js';
 import { SERVICES, isInstalled, packagesError, packagesLoaded } from '../lib/services.js';
 import {
@@ -188,7 +189,7 @@ function startAdd() {
   confirmDelete.val = '';
   saved.val = '';
   allowedDraft.val = nextAllowedIp();
-  qrEndpoint.val = location.hostname;
+  qrEndpoint.val = routerHost();
   draft.val = {
     key: '',
     description: '',
@@ -215,7 +216,7 @@ function startEdit(key) {
   saved.val = '';
   draft.val = { ...peer };
   allowedDraft.val = peer.allowedIps.join(', ');
-  qrEndpoint.val = location.hostname;
+  qrEndpoint.val = routerHost();
 }
 
 /** @returns {string} */

@@ -25,7 +25,7 @@ const out = join(repoRoot, 'demo');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
-const files = ['app.js', 'style.css', 'theme-init.js'];
+const files = ['app.js', 'style.css', 'theme-init.js', 'router-config.js'];
 const directories = ['lib', 'components', 'routes', 'vendor'];
 
 for (const file of files) {

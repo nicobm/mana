@@ -5,6 +5,7 @@ import { icon } from '../components/icons.js';
 import { serviceHeader, servicePage } from '../components/service-page.js';
 import { demoMode } from '../lib/demo.js';
 import { t } from '../lib/i18n.js';
+import { routerHost } from '../lib/host.js';
 import { route } from '../lib/router.js';
 import { board } from '../lib/system.js';
 import { call } from '../lib/rpc.js';
@@ -29,7 +30,7 @@ let loaded = false;
 function terminalUrl() {
   const values = SSH_SERVICE.values.val;
   const port = String(values.port ?? '7681');
-  const host = values.bind === 'wg' ? '10.8.0.1' : location.hostname;
+  const host = values.bind === 'wg' ? '10.8.0.1' : routerHost();
   return `http://${host}:${port}/`;
 }
 

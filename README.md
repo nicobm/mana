@@ -6,39 +6,70 @@ mana replaces the noisy parts of the LuCI interface with a smaller, faster
 panel for daily use. It talks to the same router backend (ubus/UCI), so it can
 live beside classic LuCI without changing the system.
 
-## Remote access
+## Run mana from your computer
 
-mana is served by the router itself; it has no separate backend. To use it
-remotely, first reach the router over a secure path. Do not expose LuCI or mana
-directly to the internet.
+mana is a static app. The intended way to use it is to run it from your computer
+and let it talk to the router through the local proxy; the router only needs its
+stock LuCI backend.
 
-**Recommended: WireGuard.**
+1. Clone the repository and install the dev dependencies:
 
-1. Create a peer in **Services → WireGuard** and import its QR/config into the
-   WireGuard app.
-2. Connect the device to the tunnel.
-3. The `vpn` zone drops input by default. In **Network → Firewall → Traffic
-   Rules**, add a rule: name `Allow-mana`, source `vpn`, destination
-   `This device`, protocol `TCP`, port `80`, action `ACCEPT` (use `443` if you
-   serve uhttpd over HTTPS).
-4. Open `http://10.8.0.1/mana/` through the tunnel and sign in.
+   ```sh
+   npm install
+   ```
 
-If uhttpd is bound only to the LAN interface, bind it to `wg0` or use an SSH
-tunnel/reverse proxy. mana itself does not open any port.
+2. Put the router address in `.env`:
 
-For development against a remote router, run mana locally and put the router
-URL in `.env`:
+   ```sh
+   LUCI_TARGET=http://192.168.1.1
+   ```
+
+3. Start the local server:
+
+   ```sh
+   npm run dev
+   ```
+
+4. Open `http://127.0.0.1:5173/`.
+
+The local server serves mana and proxies `/cgi-bin/luci` to the router. The
+router does **not** need mana installed, and the browser session/cookies are
+forwarded to it.
+
+- The computer must be on the router's LAN, or connected to its WireGuard.
+- To use mana from another device on the LAN, run `HOST=0.0.0.0 npm run dev`
+  and open the computer's LAN address.
+- The local server must stay running while you use mana.
+- For a remote router, set `LUCI_TARGET` to an address reachable through the
+  tunnel (for example `http://10.8.0.1`) and connect the computer to WireGuard
+  first. You still need the `Allow-mana` rule described below.
+
+### Remote router over WireGuard
+
+Outside the LAN, reach the router through WireGuard:
+
+1. Create a peer in **Services → WireGuard** and import its QR/config.
+2. Connect the computer to the tunnel.
+3. The `vpn` zone drops input. In **Network → Firewall → Traffic Rules**, add:
+   name `Allow-mana`, source `vpn`, destination `This device`, protocol `TCP`,
+   port `80` (or `443` for HTTPS), action `ACCEPT`.
+4. Set `LUCI_TARGET` to the tunnel address (`http://10.8.0.1`) and restart
+   `npm run dev`.
+
+Do not expose LuCI or the local mana server directly to the internet.
+
+### On the router (optional)
+
+If you prefer mana to be available without keeping the local server running,
+copy the static files to the router:
 
 ```sh
-LUCI_TARGET=http://<router-ip>
-npm run dev
+scp -r src/* root@192.168.1.1:/www/mana/
+echo /www/mana >> /etc/sysupgrade.conf
 ```
 
-The dev server proxies `/cgi-bin/luci`; this is for development only. The
-published demo never connects to a router.
-
-To install mana on the router itself, see
-[Deploy to the router](docs/development.md#deploy-to-the-router).
+Then open `http://192.168.1.1/mana/`. The router serves both mana and LuCI from
+the same origin, so no proxy is needed in this mode.
 
 ## Sign in
 

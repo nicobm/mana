@@ -3,6 +3,7 @@
 import van from '../vendor/van.js';
 import { markDemoChange, refreshChanges } from './changes.js';
 import { demoMode } from './demo.js';
+import { routerHost } from './host.js';
 import { call } from './rpc.js';
 
 export const WG_CONFIG = 'network';
@@ -391,7 +392,7 @@ export function peerConfig(peer, endpointHost) {
   if (!iface?.publicKey || !peer.privateKey || !peer.allowedIps.length) return '';
 
   const addresses = peer.allowedIps.map((item) => item.split('/')[0]).join(', ');
-  const endpoint = `${endpointHost || location.hostname}:${iface.listenPort || '51820'}`;
+  const endpoint = `${endpointHost || routerHost()}:${iface.listenPort || '51820'}`;
 
   return [
     '[Interface]',
