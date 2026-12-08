@@ -6,7 +6,6 @@ import { serviceHeader, servicePage } from '../components/service-page.js';
 import { demoMode } from '../lib/demo.js';
 import { t } from '../lib/i18n.js';
 import { routerHost } from '../lib/host.js';
-import { route } from '../lib/router.js';
 import { board } from '../lib/system.js';
 import { call } from '../lib/rpc.js';
 import {
@@ -85,12 +84,6 @@ async function act(action) {
         ...SSH_SERVICE.values.val,
         enabled: action !== 'stop',
       };
-    } else {
-      // Let procd settle, then correct the state if the status query is
-      // allowed. On failure refreshRunning keeps the action-based state.
-      window.setTimeout(() => {
-        void refreshRunning();
-      }, 500);
     }
   } catch (error) {
     errorMessage.val = t('ssh.actionError', {
@@ -255,9 +248,6 @@ function terminalView() {
 export function sshPage() {
   void load();
 
-  document.addEventListener('mana:refresh', () => {
-    if (route.val === SSH_SERVICE.path && !document.hidden) void refreshRunning();
-  });
 
   return div(
     { 'data-page': 'ssh' },
