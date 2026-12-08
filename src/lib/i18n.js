@@ -363,6 +363,15 @@ const messages = {
     'flash.flash': 'Flash',
     'flash.flashing': 'Applying…',
     'flash.apply': 'Apply',
+    'flash.resetTitle': 'Perform reset',
+    'flash.resetWarning':
+      'This is irreversible. It deletes all settings, packages and files on the router, then reboots it.',
+    'flash.resetCountdown': 'Confirm reset in {seconds}s',
+    'flash.resetReady': 'You can reset now.',
+    'flash.resetConfirm': 'Reset router',
+    'flash.resetting': 'Resetting the router… It will reboot by itself.',
+    'flash.resetDemo': 'Reset simulated in the demo.',
+    'flash.resetError': 'Could not reset the router: {error}',
     'flash.demoNote':
       'Demo: the upload and flash are simulated. Real flashing is not wired yet.',
     'flash.realNote':
@@ -1019,6 +1028,15 @@ const messages = {
     'flash.flash': 'Flashear',
     'flash.flashing': 'Aplicando…',
     'flash.apply': 'Aplicar',
+    'flash.resetTitle': 'Realizar reset',
+    'flash.resetWarning':
+      'Esto es irreversible. Borra todas las configuraciones, paquetes y archivos del router, y lo reinicia.',
+    'flash.resetCountdown': 'Podés confirmar en {seconds} s',
+    'flash.resetReady': 'Ya podés restablecer.',
+    'flash.resetConfirm': 'Restablecer router',
+    'flash.resetting': 'Restableciendo el router… Se va a reiniciar solo.',
+    'flash.resetDemo': 'Reset simulado en el demo.',
+    'flash.resetError': 'No se pudo restablecer el router: {error}',
     'flash.demoNote':
       'Demo: la subida y el flasheo son simulados. El flasheo real todavía no está conectado.',
     'flash.realNote':
