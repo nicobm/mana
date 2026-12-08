@@ -162,7 +162,7 @@ export async function loadDoh() {
           key: 'cfg0',
           resolver: 'https://cloudflare-dns.com/dns-query',
           bootstrap:
-            '1.1.1.1,1.0.0.1,2606:4700:4700::1111,2606:4700:4700::1001',
+            '192.0.2.53,192.0.2.54,2001:db8::53,2001:db8::54',
           listenAddr: '127.0.0.1',
           listenPort: '5053',
         },
@@ -170,7 +170,7 @@ export async function loadDoh() {
           key: 'cfg1',
           resolver: 'https://dns.google/dns-query',
           bootstrap:
-            '8.8.8.8,8.8.4.4,2001:4860:4860::8888,2001:4860:4860::8844',
+            '198.51.100.8,198.51.100.9,2001:db8::8,2001:db8::9',
           listenAddr: '127.0.0.1',
           listenPort: '5054',
         },
