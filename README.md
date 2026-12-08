@@ -13,9 +13,11 @@ Requires Node.js 20 or newer. Nothing is installed on the router.
 ```sh
 git clone https://github.com/nicobm/mana.git
 cd mana
-npm install
 npm run dev
 ```
+
+`npm install` is not needed to run mana; it only installs TypeScript for
+`npm run check` and the tests.
 
 Open <http://127.0.0.1:5173/> and sign in with the OpenWrt credentials. The
 default router address is `http://192.168.1.1`; if your router uses another
