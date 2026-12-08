@@ -6,6 +6,36 @@ mana replaces the noisy parts of the LuCI interface with a smaller, faster
 panel for daily use. It talks to the same router backend (ubus/UCI), so it can
 live beside classic LuCI without changing the system.
 
+## First connection on a factory-reset router
+
+mana is a static app, not part of a factory OpenWrt image. To install it on a
+router that still has its default configuration:
+
+1. Connect a computer to a LAN port (or the default Wi-Fi) and let it obtain an
+   address over DHCP.
+2. Open LuCI at `http://192.168.1.1`. This is OpenWrt's default LAN address;
+   use your router's address if it was changed.
+3. Set the `root` password in LuCI or over SSH if the router does not have one
+   yet.
+4. Copy the app into uhttpd's document root:
+
+   ```sh
+   scp -r src/* root@192.168.1.1:/www/mana/
+   ```
+
+5. Open `http://192.168.1.1/mana/` and sign in with the OpenWrt credentials.
+
+mana uses LuCI's existing session, ubus and UCI endpoints. It does not install a
+daemon or change the router's network services.
+
+To keep mana across sysupgrade:
+
+```sh
+echo /www/mana >> /etc/sysupgrade.conf
+```
+
+The public site under `demo/` is only a demo; it never connects to a router.
+
 ## Sign in
 
 Open mana at `/mana/` on the router and use your normal OpenWrt username and
@@ -16,19 +46,18 @@ in the browser.
 
 | Section | Page | What it is for |
 | --- | --- | --- |
-| Status | **Overview** | Router summary, local time, topology, clients, aliases and WireGuard peer stats. |
-| Services | **Dynamic DNS** | DDNS services, hostname, token, status and last/next update. |
-| Services | **HTTPS-DNS-Proxy** | DNS over HTTPS instances: resolver URL, bootstrap DNS and listen address/port. |
-| Services | **WireGuard** | WireGuard tunnel settings and peers. |
-| Services | **AdBlock-Fast** | Filter lists, allowed/blocked domains and service settings. |
-| Services | **Chrony-NTS** | NTP sources (server/pool/peer) with iburst, NTS and prefer. |
-| Network | **Interfaces** | Interface list, up/down, restart, static/DHCP and WireGuard settings. |
-| Network | **DNS** | dnsmasq forwards, canary domains and upstream DNS behaviour. |
-| Network | **Firewall** | Zones, forwards, flow offloading and traffic-rule toggles. |
-| System | **System** | Hostname, description, timezone, clock, NTP, language and theme. |
-| System | **Firmware** | Firmware image selection and online-check setting. |
+| Status | **Overview** | Router summary, local time, topology, clients and aliases. |
+| Services | **Dynamic DNS** | Provider, lookup host, subdomain, username and token. HTTPS is always on. |
+| Services | **HTTPS-DNS-Proxy** | DoH instances, provider selection, resolver and bootstrap DNS. |
+| Services | **WireGuard** | Interface, peers, keys, client config and QR. |
+| Services | **AdBlock-Fast** | Filter lists and the Force Router DNS toggle. |
+| Services | **Chrony-NTS** | NTP sources with iburst/NTS and the system NTP (sysntpd) toggle. |
+| Network | **DNS** | dnsmasq forwards and WAN peer-DNS behaviour. |
+| Network | **Firewall** | Zones, traffic rules, forwarding and flow offloading. |
+| System | **Administration** | Change the router login password. |
+| System | **Firmware** | Select a firmware image and apply it. |
 | System | **Reboot** | Restart the router with confirmation. |
-| System | **ttyd** | Web terminal configuration and install shortcut. |
+| System | **ttyd** | Embedded web terminal with start/stop controls. |
 
 ## Clients and aliases (Overview)
 
@@ -48,17 +77,19 @@ mana follows LuCI's safe apply model:
 
 1. Editing a page only **stages** changes.
 2. A bar at the bottom shows how many changes are pending.
-3. **Apply** saves all staged changes and confirms them with LuCI's rollback
+3. The **Changes** button in the top bar shows the exact `uci` commands that
+   will run, grouped by `/etc/config/*`.
+4. **Apply** saves all staged changes and confirms them with LuCI's rollback
    protection. If confirmation fails, the router rolls back.
-4. **Discard** reverts everything that was staged.
+5. **Discard** reverts everything that was staged.
 
 Changes are never committed one by one. Check the bar before leaving a page.
 
 ## Live data
 
-Overview, Interfaces, WireGuard stats and DDNS status refresh every 4 seconds
-while the tab is visible. Forms pause the refresh while you are editing, so your
-draft is not overwritten.
+Overview, service status and DDNS status refresh every 4 seconds while the tab
+is visible. Forms pause the refresh while you are editing, so your draft is not
+overwritten.
 
 ## Language, theme and session
 
@@ -70,17 +101,16 @@ draft is not overwritten.
 
 ## Install and remove services
 
-If a service package is missing, its page shows an install button. Installing
-uses the OpenWrt package manager.
+When a service package is missing, its page names the package and shows a large
+**Install** button. Installing uses the OpenWrt package manager and streams a
+log at the bottom of the screen.
 
-The **Packages** panel at the bottom of each service page lists the packages
-behind that service and lets you remove them. Removing a required package
-disables the service until it is installed again.
+Once installed, the service header shows **Start**, **Stop**, **Restart** and
+**Uninstall package**. Uninstall asks for confirmation in a dialog.
 
 ## Oops
 
-- **A page says the package is not installed**: install it from that page, then
-  apply.
+- **A page says the package is not installed**: install it from that page.
 - **Apply failed**: the router rolled back and nothing was committed. Read the
   message in the bar and try again.
 - **The router is unreachable**: confirm you are on the same network or

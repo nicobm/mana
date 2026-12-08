@@ -23,8 +23,8 @@ src/theme-init.js   pre-CSS theme selection (no inline script)
 src/app.js          boot, session, routes, 4 s heartbeat
 src/lib/            rpc, auth, i18n, theme, aliases, services, changes
 src/components/     shell, login, icons, topology, service pages, changes bar
-src/routes/         overview, interfaces, dns, firewall, system, flash, reboot,
-                    wireguard stats, adblock, chrony, ddns
+src/routes/         overview, ddns, doh, wireguard, adblock, chrony, dns,
+                    firewall, admin, flash, reboot, ssh
 src/vendor/van.js   VanJS 1.6.2 (MIT, vendored and checksummed)
 demo/               generated static demo for GitHub Pages
 agent_tools/scripts/ demo build/server and LuCI contract validator
@@ -105,9 +105,10 @@ Publish the **`demo/` directory as the site root** with the included workflow
 The result is `https://<user>.github.io/<repo>/`. The workflow builds `demo/`,
 runs the checks and uploads `demo/` as the Pages artifact.
 
-Do not use “Deploy from a branch” against the repository root: that publishes
-the real app, which tries to reach a router. Branch sources can only serve `/`
-or `/docs`; that is why the demo uses Actions instead of a `docs/` copy.
+The build also writes a root `index.html` and `.nojekyll`: a branch deployment
+of **main / (root)** therefore opens the demo from `./demo/`, even though
+GitHub only offers `/` or `/docs` as branch folders. Actions remains the
+cleanest way to publish `demo/` directly as the site root.
 
 `demo/` is generated: edit the root app and run `npm run demo:build` again.
 The workflow rebuilds it on every deploy; the committed copy is for local
@@ -115,22 +116,13 @@ preview and for browsing the repository.
 
 ## Status
 
-- Working in demo and/or real mode: overview, clients/topology, aliases,
-  interfaces, DNS forwards, firewall zones/rules/offloading, system
-  clock/NTP/language, WireGuard stats and interface fields, reboot,
-  AdBlock-Fast lists/domains/settings, Chrony-NTS sources, DDNS services,
-  HTTPS-DNS-Proxy instances and the apply model.
-- **HTTPS-DNS-Proxy** has real instance CRUD (`resolver_url`, `bootstrap_dns`,
-  listen address/port), plus `force_dns` and the iCloud/Mozilla canary domains.
-  The less common global instance defaults, heartbeat and multi-dnsmasq options
-  are not exposed yet.
-- WireGuard peer creation, keys/PSK per peer, client config/QR and the `vpn`
-  zone/rules are still pending.
-- Firmware upload/flash and the integrated terminal are partial; the UI says so.
-- `ttyd` serves the normal OpenWrt login over HTTP. Installing it starts it on
-  LAN port 7681; binding it to WireGuard also manages the `Allow-ttyd` rule.
-- Package install/remove uses `/usr/libexec/package-manager-call`. When a
-  package disappears, mana keeps the service entry as an install shortcut
-  (LuCI hides it and the direct URL 404s) and refreshes the list on page open.
+- Overview, clients/topology, aliases, DDNS, HTTPS-DNS-Proxy instances and
+  provider selection, WireGuard interface/peers/QR, AdBlock lists and
+  Force Router DNS, Chrony sources and sysntpd, DNS forwards, Firewall
+  zones/rules/forwarding/offloading, Firmware, Reboot, ttyd and Administration.
+- Staged UCI changes with the Changes dialog and the global Apply/Discard bar.
+- Package install/remove uses `/usr/libexec/package-manager-call` and shows a
+  log. When a package disappears, mana keeps the service entry as an install
+  shortcut.
+- Demo data starts like a fresh OpenWrt install and remains synthetic.
 
-Real service writes still need authenticated validation against the router.
