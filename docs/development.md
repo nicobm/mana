@@ -40,14 +40,15 @@ npm install
 npm run dev
 ```
 
-- The normal way to run mana: `npm run dev`, then open
-  <http://127.0.0.1:5173/>. The default proxy target is
-  `http://192.168.1.1`; put `LUCI_TARGET=http://<router-ip>` in `.env` only if
-  the router uses another address. The router needs only stock LuCI.
+- The normal way to run mana: `npm run dev`, then open the URL it prints (for
+  example <http://127.0.0.1:54321/>). The port is random on every run. The
+  default proxy target is `http://192.168.1.1`; put
+  `LUCI_TARGET=http://<router-ip>` in `.env` only if the router uses another
+  address. The router needs only stock LuCI.
 - Bind to the LAN with `HOST=0.0.0.0 npm run dev` to open mana from another
   device.
-- If port 5173 is busy, run `PORT=5174 npm run dev`.
-- Demo with the dev proxy: <http://127.0.0.1:5173/?demo=1> — fake ER605, zero
+- To pin a port, run `PORT=5173 npm run dev`.
+- Demo with the dev proxy: add `?demo=1` to the printed URL — fake ER605, zero
   router requests.
 - Type check: `npm run check` (TypeScript + JSDoc, no emit).
 - Contract validator: `npm run validate` (needs `LUCI_USER`/`LUCI_PASS` in

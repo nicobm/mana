@@ -15,7 +15,9 @@ import { fileURLToPath } from 'node:url';
 
 const repoRoot = fileURLToPath(new URL('.', import.meta.url));
 const staticRoot = join(repoRoot, 'src');
-const port = Number(process.env.PORT ?? 5173);
+// Port 0 asks the OS for a free ephemeral port, so every `npm run dev` gets a
+// different one. Set PORT to pin a specific port.
+const port = process.env.PORT ? Number(process.env.PORT) : 0;
 const host = process.env.HOST ?? '127.0.0.1';
 
 /**
@@ -101,7 +103,7 @@ function proxyLuci(request, response, url) {
 }
 
 const server = createServer(async (request, response) => {
-  const url = new URL(request.url ?? '/', `http://127.0.0.1:${port}`);
+  const url = new URL(request.url ?? '/', 'http://127.0.0.1');
 
   if (url.pathname === '/router-config.js') {
     const routerHost = target ? new URL(target).hostname : '';
@@ -146,7 +148,7 @@ const server = createServer(async (request, response) => {
 server.on('error', (error) => {
   if (error && error.code === 'EADDRINUSE') {
     console.error(
-      `Port ${port} is already in use. Stop the other process or run PORT=${port + 1} npm run dev.`,
+      `Port ${port} is already in use. Run with PORT=<free port> npm run dev, or omit PORT to let mana pick a free one.`,
     );
     process.exit(1);
   }
@@ -154,7 +156,12 @@ server.on('error', (error) => {
 });
 
 server.listen(port, host, () => {
-  console.log(`mana: http://${host}:${port}/`);
+  const address = server.address();
+  const boundPort =
+    typeof address === 'object' && address ? address.port : port;
+
+  console.log(`mana: http://${host}:${boundPort}/`);
+  console.log(`Demo: http://${host}:${boundPort}/?demo=1`);
   console.log(
     `LuCI proxy: ${target}${configuredTarget ? '' : ' (default; set LUCI_TARGET in .env to override)'}`,
   );

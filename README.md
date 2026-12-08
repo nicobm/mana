@@ -19,11 +19,13 @@ npm run dev
 `npm install` is not needed to run mana; it only installs TypeScript for
 `npm run check` and the tests.
 
-Open <http://127.0.0.1:5173/> and sign in with the OpenWrt credentials. The
-default router address is `http://192.168.1.1`; if your router uses another
-address, create `.env` with `LUCI_TARGET=http://<router-ip>` and restart.
+`npm run dev` prints the URL to open, for example
+<http://127.0.0.1:54321/>. The port is random on every run, so copy the URL from
+the terminal. Sign in with the OpenWrt credentials. The default router address
+is `http://192.168.1.1`; if your router uses another address, create `.env`
+with `LUCI_TARGET=http://<router-ip>` and restart.
 
-For the static demo, open <http://127.0.0.1:5173/?demo=1> instead.
+For the static demo, open the printed URL with `?demo=1` instead.
 
 ## Run mana from your computer
 
@@ -43,8 +45,9 @@ cp .env.example .env
 # edit LUCI_TARGET=http://<router-ip>
 ```
 
-If port 5173 is already in use, run `PORT=5174 npm run dev` (and open that
-port).
+The port is chosen at random on every `npm run dev`; the terminal prints the
+exact URL (for example `mana: http://127.0.0.1:54321/`). To pin a port, run
+`PORT=5173 npm run dev`; if that one is busy, mana exits and asks for another.
 
 - The computer must be on the router's LAN, or connected to its WireGuard.
 - To use mana from another device on the LAN, run `HOST=0.0.0.0 npm run dev`
