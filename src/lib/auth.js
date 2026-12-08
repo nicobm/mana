@@ -107,11 +107,16 @@ export async function verifyPassword(username, password) {
         luci_username: username,
         luci_password: password,
       }),
-      redirect: 'follow',
+      // The login endpoint redirects after a successful auth. Following that
+      // redirect without cookies would send an unauthenticated request and
+      // look like a wrong password, so inspect the first response instead.
+      redirect: 'manual',
     });
 
     const loginRequired = response.headers.get('X-LuCI-Login-Required') === 'yes';
-    return response.ok && response.status !== 403 && !loginRequired;
+    if (response.status === 403 || loginRequired) return false;
+
+    return response.ok || response.status === 301 || response.status === 302 || response.status === 303 || response.status === 307 || response.status === 308;
   } catch {
     return false;
   }
