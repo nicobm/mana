@@ -6,35 +6,39 @@ mana replaces the noisy parts of the LuCI interface with a smaller, faster
 panel for daily use. It talks to the same router backend (ubus/UCI), so it can
 live beside classic LuCI without changing the system.
 
-## First connection on a factory-reset router
+## Remote access
 
-mana is a static app, not part of a factory OpenWrt image. To install it on a
-router that still has its default configuration:
+mana is served by the router itself; it has no separate backend. To use it
+remotely, first reach the router over a secure path. Do not expose LuCI or mana
+directly to the internet.
 
-1. Connect a computer to a LAN port (or the default Wi-Fi) and let it obtain an
-   address over DHCP.
-2. Open LuCI at `http://192.168.1.1`. This is OpenWrt's default LAN address;
-   use your router's address if it was changed.
-3. Set the `root` password in LuCI or over SSH if the router does not have one
-   yet.
-4. Copy the app into uhttpd's document root:
+**Recommended: WireGuard.**
 
-   ```sh
-   scp -r src/* root@192.168.1.1:/www/mana/
-   ```
+1. Create a peer in **Services → WireGuard** and import its QR/config into the
+   WireGuard app.
+2. Connect the device to the tunnel.
+3. The `vpn` zone drops input by default. In **Network → Firewall → Traffic
+   Rules**, add a rule: name `Allow-mana`, source `vpn`, destination
+   `This device`, protocol `TCP`, port `80`, action `ACCEPT` (use `443` if you
+   serve uhttpd over HTTPS).
+4. Open `http://10.8.0.1/mana/` through the tunnel and sign in.
 
-5. Open `http://192.168.1.1/mana/` and sign in with the OpenWrt credentials.
+If uhttpd is bound only to the LAN interface, bind it to `wg0` or use an SSH
+tunnel/reverse proxy. mana itself does not open any port.
 
-mana uses LuCI's existing session, ubus and UCI endpoints. It does not install a
-daemon or change the router's network services.
-
-To keep mana across sysupgrade:
+For development against a remote router, run mana locally and put the router
+URL in `.env`:
 
 ```sh
-echo /www/mana >> /etc/sysupgrade.conf
+LUCI_TARGET=http://<router-ip>
+npm run dev
 ```
 
-The public site under `demo/` is only a demo; it never connects to a router.
+The dev server proxies `/cgi-bin/luci`; this is for development only. The
+published demo never connects to a router.
+
+To install mana on the router itself, see
+[Deploy to the router](docs/development.md#deploy-to-the-router).
 
 ## Sign in
 
