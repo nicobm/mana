@@ -6,39 +6,43 @@ mana replaces the noisy parts of the LuCI interface with a smaller, faster
 panel for daily use. It talks to the same router backend (ubus/UCI), so it can
 live beside classic LuCI without changing the system.
 
+## Quick start
+
+Requires Node.js 20 or newer. Nothing is installed on the router.
+
+```sh
+git clone https://github.com/nicobm/mana.git
+cd mana
+npm install
+npm run dev
+```
+
+Open <http://127.0.0.1:5173/> and sign in with the OpenWrt credentials. The
+default router address is `http://192.168.1.1`; if your router uses another
+address, create `.env` with `LUCI_TARGET=http://<router-ip>` and restart.
+
+For the static demo, open <http://127.0.0.1:5173/?demo=1> instead.
+
 ## Run mana from your computer
 
 mana is a static app. The intended way to use it is to run it from your computer
 and let it talk to the router through the local proxy; the router only needs its
 stock LuCI backend.
 
-1. Clone the repository and install the dev dependencies:
-
-   ```sh
-   npm install
-   ```
-
-2. If the router is at OpenWrt's default `192.168.1.1`, you can skip this
-   step: it is the built-in default. Otherwise create `.env`:
-
-   ```sh
-   LUCI_TARGET=http://192.168.1.1
-   ```
-
-3. Start the local server:
-
-   ```sh
-   npm run dev
-   ```
-
-4. Open `http://127.0.0.1:5173/`.
-
-If port 5173 is already in use, run `PORT=5174 npm run dev` (and open that
-port).
-
 The local server serves mana and proxies `/cgi-bin/luci` to the router. The
 router does **not** need mana installed, and the browser session/cookies are
 forwarded to it.
+
+If the router is at OpenWrt's default `192.168.1.1`, no `.env` is needed.
+Otherwise:
+
+```sh
+cp .env.example .env
+# edit LUCI_TARGET=http://<router-ip>
+```
+
+If port 5173 is already in use, run `PORT=5174 npm run dev` (and open that
+port).
 
 - The computer must be on the router's LAN, or connected to its WireGuard.
 - To use mana from another device on the LAN, run `HOST=0.0.0.0 npm run dev`
