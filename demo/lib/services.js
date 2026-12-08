@@ -968,7 +968,11 @@ export async function runInitAction(name, action) {
     return;
   }
 
-  await call('rc', 'init', { name, action });
+  const result = await call('rc', 'init', { name, action });
+
+  if (result && result.result === false) {
+    throw new Error(`The ${name} service rejected ${action}.`);
+  }
 }
 
 /**

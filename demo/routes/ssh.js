@@ -34,8 +34,11 @@ function terminalUrl() {
   return `http://${host}:${port}/`;
 }
 
-/** @returns {Promise<void>} */
-async function refreshRunning() {
+/**
+ * @param {boolean} [fallbackToEnable]
+ * @returns {Promise<void>}
+ */
+async function refreshRunning(fallbackToEnable = false) {
   if (demoMode) {
     running.val = SSH_SERVICE.values.val.enabled !== false;
     return;
@@ -46,7 +49,11 @@ async function refreshRunning() {
     const instances = reply?.ttyd?.instances;
     running.val = Boolean(instances && Object.keys(instances).length);
   } catch {
-    running.val = false;
+    // Keep the last known state. Only the initial load may fall back to the
+    // UCI enable flag, which is not a reliable running-state source.
+    if (fallbackToEnable) {
+      running.val = SSH_SERVICE.values.val.enabled !== false;
+    }
   }
 }
 
@@ -56,7 +63,7 @@ async function load() {
   loaded = true;
 
   await loadServiceConfig(SSH_SERVICE);
-  await refreshRunning();
+  await refreshRunning(true);
 }
 
 /**
@@ -72,6 +79,19 @@ async function act(action) {
   try {
     await runInitAction('ttyd', action);
     running.val = action !== 'stop';
+
+    if (demoMode) {
+      SSH_SERVICE.values.val = {
+        ...SSH_SERVICE.values.val,
+        enabled: action !== 'stop',
+      };
+    } else {
+      // Let procd settle, then correct the state if the status query is
+      // allowed. On failure refreshRunning keeps the action-based state.
+      window.setTimeout(() => {
+        void refreshRunning();
+      }, 500);
+    }
   } catch (error) {
     errorMessage.val = t('ssh.actionError', {
       error: error instanceof Error ? error.message : String(error),
@@ -179,14 +199,15 @@ function demoTerminal() {
 function terminalView() {
   return section(
     { class: 'panel terminal-panel' },
-    () =>
-      errorMessage.val
-        ? div(
-            { class: 'alert', role: 'alert' },
-            icon('alert', 16),
-            span(errorMessage.val),
-          )
-        : null,
+    div(
+      {
+        class: 'alert',
+        role: 'alert',
+        style: () => (errorMessage.val ? '' : 'display:none'),
+      },
+      icon('alert', 16),
+      span(() => errorMessage.val),
+    ),
     () =>
       running.val
         ? demoMode
