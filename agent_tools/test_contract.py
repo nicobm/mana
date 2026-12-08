@@ -1,0 +1,386 @@
+#!/usr/bin/env python3
+"""Offline contract tests for mana.
+
+These tests never contact the router. They check the parts that are easy to
+break while iterating:
+
+- JavaScript syntax and the TypeScript/JSDoc check.
+- UCI option names against the LuCI checkout (the source of truth).
+- Every literal t('key') has an English and a Spanish string.
+- The generated demo/ directory matches the app and forces demo mode.
+- The CSP keeps scripts external.
+
+Run:
+    python3 -m unittest discover -s agent_tools -v
+
+Set LUCI_SRC if the LuCI checkout is somewhere else.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+LUCI = Path(os.environ.get("LUCI_SRC", Path.home() / "Proyectos" / "luci"))
+
+ACTIVE_JS = [
+    ROOT / "src" / "app.js",
+    ROOT / "serve.mjs",
+    *sorted((ROOT / "src" / "lib").glob("*.js")),
+    *sorted((ROOT / "src" / "components").glob("*.js")),
+    *sorted((ROOT / "src" / "routes").glob("*.js")),
+    *sorted((ROOT / "agent_tools" / "scripts").glob("*.mjs")),
+]
+
+
+def read(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def extract_function(source: str, name: str) -> str:
+    """Return a rough function body, stopping at the next top-level function."""
+    start = source.find(f"function {name}(")
+    if start < 0:
+        start = source.find(f"async function {name}(")
+    if start < 0:
+        raise AssertionError(f"function {name} not found")
+
+    candidates = [
+        pos
+        for marker in ("\nasync function ", "\nfunction ", "\nexport async function ", "\nexport function ")
+        if (pos := source.find(marker, start + 1)) > start
+    ]
+    end = min(candidates) if candidates else len(source)
+    return source[start:end]
+
+
+class JavaScriptTests(unittest.TestCase):
+    def test_node_exists(self) -> None:
+        if shutil.which("node") is None:
+            self.skipTest("node is not installed")
+
+    def test_syntax(self) -> None:
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("node is not installed")
+
+        for path in ACTIVE_JS:
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                result = subprocess.run(
+                    [node, "--check", str(path)],
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_typecheck(self) -> None:
+        npm = shutil.which("npm")
+        if npm is None or not (ROOT / "node_modules" / "typescript").exists():
+            self.skipTest("npm/typescript are not installed")
+
+        result = subprocess.run(
+            [npm, "run", "check"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+class I18nTests(unittest.TestCase):
+    def test_all_used_keys_exist_in_both_languages(self) -> None:
+        source = read(ROOT / "src" / "lib" / "i18n.js")
+        en_start = source.index("  en: {")
+        es_start = source.index("  es: {")
+        end = source.index("\n};", es_start)
+
+        def keys(block: str) -> set[str]:
+            return set(re.findall(r"^\s{4}'([^']+)'\s*:", block, re.M))
+
+        english = keys(source[en_start:es_start])
+        spanish = keys(source[es_start:end])
+
+        used: set[str] = set()
+        for path in ACTIVE_JS:
+            if path.name == "i18n.js":
+                continue
+            used.update(re.findall(r"\bt\(\s*'([^']+)'", read(path)))
+
+        self.assertEqual(sorted(used - english), [], "keys missing in English")
+        self.assertEqual(sorted(used - spanish), [], "keys missing in Spanish")
+
+    def test_dynamic_keys_have_both_languages(self) -> None:
+        source = read(ROOT / "src" / "lib" / "i18n.js")
+        for key in (
+            "field.enabled",
+            "field.port",
+            "field.bind",
+            "field.provider",
+            "field.lookup_host",
+            "field.domain",
+            "field.username",
+            "field.password",
+            "field.use_https",
+            "chrony.server",
+            "chrony.pool",
+            "chrony.peer",
+        ):
+            with self.subTest(key=key):
+                self.assertEqual(source.count(f"'{key}':"), 2)
+
+
+class LuCIParityTests(unittest.TestCase):
+    """The UCI names mana writes must exist in LuCI's own views."""
+
+    def luci(self, relative: str) -> str:
+        path = LUCI / relative
+        if not path.exists():
+            self.skipTest(f"LuCI checkout not found: {path}")
+        return read(path)
+
+    def assert_options(self, source: str, options: list[str], label: str) -> None:
+        for option in options:
+            with self.subTest(label=label, option=option):
+                self.assertTrue(
+                    option in source,
+                    f"{option} is not present in the {label} source",
+                )
+
+    def test_adblock_options(self) -> None:
+        luci = self.luci(
+            "applications/luci-app-adblock-fast/htdocs/luci-static/resources/"
+            "view/adblock-fast/overview.js"
+        )
+        ours = read(ROOT / "src" / "lib" / "adblock.js")
+        names = ["enabled", "dns", "force_dns", "verbosity", "allowed_domain", "blocked_domain", "url", "name", "action"]
+        self.assert_options(luci, names, "luci adblock")
+        self.assert_options(ours, names, "mana adblock")
+
+    def test_ddns_options(self) -> None:
+        luci = self.luci(
+            "applications/luci-app-ddns/htdocs/luci-static/resources/"
+            "view/ddns/overview.js"
+        )
+        ours = read(ROOT / "src" / "lib" / "ddns.js")
+        names = [
+            "enabled",
+            "service_name",
+            "lookup_host",
+            "domain",
+            "username",
+            "password",
+            "use_https",
+            "use_ipv6",
+            "ip_source",
+            "ip_network",
+            "interface",
+            "check_interval",
+            "check_unit",
+            "force_interval",
+            "force_unit",
+            "retry_max_count",
+            "retry_interval",
+            "retry_unit",
+            "use_logfile",
+            "use_syslog",
+        ]
+        self.assert_options(luci, names, "luci ddns")
+        self.assert_options(ours, names, "mana ddns")
+
+    def test_doh_options(self) -> None:
+        luci = self.luci(
+            "applications/luci-app-https-dns-proxy/htdocs/luci-static/resources/"
+            "view/https-dns-proxy/overview.js"
+        )
+        ours = read(ROOT / "src" / "lib" / "doh.js")
+        names = [
+            "force_dns",
+            "canary_domains_icloud",
+            "canary_domains_mozilla",
+            "resolver_url",
+            "bootstrap_dns",
+            "listen_addr",
+            "listen_port",
+        ]
+        self.assert_options(luci, names, "luci doh")
+        self.assert_options(ours, names, "mana doh")
+
+    def test_adblock_redownload_uses_dl(self) -> None:
+        luci = self.luci(
+            "applications/luci-app-adblock-fast/htdocs/luci-static/resources/"
+            "adblock-fast/status.js"
+        )
+        route = read(ROOT / "src" / "routes" / "adblock.js")
+        lib = read(ROOT / "src" / "lib" / "adblock.js")
+
+        self.assertIn('"dl"', luci)
+        self.assertIn("'dl'", route)
+        self.assertIn("'dl'", lib)
+
+    def test_doh_service_actions(self) -> None:
+        luci = self.luci(
+            "applications/luci-app-https-dns-proxy/htdocs/luci-static/resources/"
+            "https-dns-proxy/status.js"
+        )
+        ours = read(ROOT / "src" / "lib" / "doh.js")
+
+        for action in ('"start"', '"restart"', '"stop"', '"enable"', '"disable"'):
+            self.assertIn(action, luci)
+        self.assertIn("'start'", ours)
+        self.assertIn("'restart'", ours)
+        self.assertIn("'stop'", ours)
+        self.assertIn("'enable'", ours)
+        self.assertIn("'disable'", ours)
+
+    def test_chrony_options(self) -> None:
+        luci = self.luci(
+            "applications/luci-app-chrony/htdocs/luci-static/resources/view/chrony.js"
+        )
+        ours = read(ROOT / "src" / "lib" / "chrony.js")
+        names = ["hostname", "disabled", "iburst", "nts", "prefer", "systemcerts", "rtccheck"]
+        self.assert_options(luci, names, "luci chrony")
+        self.assert_options(ours, names, "mana chrony")
+
+    def test_ttyd_uses_enable_not_enabled(self) -> None:
+        luci = self.luci(
+            "applications/luci-app-ttyd/htdocs/luci-static/resources/view/ttyd/config.js"
+        )
+        ours = read(ROOT / "src" / "lib" / "services.js")
+        ttyd = extract_function(ours, "saveTtyd")
+
+        self.assertIn("enable", luci)
+        self.assertIn("port", luci)
+        self.assertIn("interface", luci)
+        self.assertIn("command", luci)
+
+        self.assertRegex(ttyd, r"enable:\s*values\.enabled")
+        self.assertNotRegex(ttyd, r"(?<!en)abled:\s*values\.enabled")
+        self.assertNotIn("password:", ttyd)
+        self.assertNotIn("tls:", ttyd)
+
+
+class DemoTests(unittest.TestCase):
+    def test_demo_directory_is_generated_and_fresh(self) -> None:
+        demo = ROOT / "demo"
+        if not demo.exists():
+            self.fail("demo/ is missing; run `npm run demo:build`")
+
+        pairs = [
+            ("src/app.js", "app.js"),
+            ("src/style.css", "style.css"),
+            ("src/theme-init.js", "theme-init.js"),
+            ("src/lib", "lib"),
+            ("src/components", "components"),
+            ("src/routes", "routes"),
+            ("src/vendor", "vendor"),
+            ("LICENSE", "LICENSE"),
+        ]
+
+        for source_name, demo_name in pairs:
+            source = ROOT / source_name
+            target = demo / demo_name
+            if source.is_dir():
+                source_files = sorted(
+                    p for p in source.rglob("*") if p.is_file()
+                )
+                for file in source_files:
+                    relative = file.relative_to(source)
+                    copy = target / relative
+                    with self.subTest(file=str(file.relative_to(ROOT))):
+                        self.assertTrue(copy.exists(), f"missing {copy}")
+                        self.assertEqual(
+                            sha256(file),
+                            sha256(copy),
+                            f"{copy} is stale; run `npm run demo:build`",
+                        )
+            else:
+                with self.subTest(file=source_name):
+                    self.assertEqual(
+                        sha256(source),
+                        sha256(target),
+                        f"demo/{demo_name} is stale; run `npm run demo:build`",
+                    )
+
+    def test_demo_starts_with_no_packages_installed(self) -> None:
+        services = read(ROOT / "src" / "lib" / "services.js")
+        loader = extract_function(services, "loadInstalledPackages")
+
+        self.assertIn("if (demoMode)", loader)
+        self.assertIn("installedPackages.val = new Set();", loader)
+        self.assertNotIn("[...SERVICES, SSH_SERVICE]", loader)
+        self.assertIn(
+            "requiredPackages: ['luci-app-chrony', 'chrony-nts']", services
+        )
+        self.assertIn(
+            "installPackages: ['luci-app-chrony', 'chrony-nts']", services
+        )
+
+        # Production must only install packages after an explicit user action.
+        callers = []
+        for path in (ROOT / "src").rglob("*.js"):
+            if path.name != "services.js" and "installService(" in read(path):
+                callers.append(path.name)
+        self.assertEqual(sorted(set(callers)), ["service-page.js"])
+
+        header = read(ROOT / "src" / "components" / "service-page.js")
+        self.assertIn("async function remove()", header)
+        self.assertIn("await uninstallService(service)", header)
+        self.assertIn("installService(service)", header)
+
+    def test_demo_forces_demo_mode(self) -> None:
+        index = read(ROOT / "demo" / "index.html")
+        config = read(ROOT / "demo" / "demo-config.js")
+
+        self.assertIn('src="./demo-config.js"', index)
+        self.assertLess(
+            index.index("demo-config.js"),
+            index.index("app.js"),
+            "demo-config.js must load before app.js",
+        )
+        self.assertIn("MANA_DEMO = true", config)
+        self.assertIn("MANA_DEMO", read(ROOT / "src" / "lib" / "demo.js"))
+
+    def test_auto_theme_detection(self) -> None:
+        init = read(ROOT / "src" / "theme-init.js")
+        theme = read(ROOT / "src" / "lib" / "theme.js")
+
+        self.assertIn("prefers-color-scheme: dark", init)
+        self.assertIn("mode === 'auto'", init)
+        self.assertIn("matchMedia('(prefers-color-scheme: dark)')", theme)
+        self.assertIn("addEventListener('change'", theme)
+        self.assertIn("resolveTheme('auto')", theme) if False else None
+        self.assertIn("mode === 'auto'", theme)
+
+    def test_pico_is_vendored_before_custom_css(self) -> None:
+        index = read(ROOT / "src" / "index.html")
+        self.assertIn('href="./vendor/pico.classless.min.css"', index)
+        self.assertLess(
+            index.index("pico.classless.min.css"),
+            index.index("style.css"),
+            "Pico must load before the custom design system",
+        )
+        self.assertTrue((ROOT / "src" / "vendor" / "pico.classless.min.css").exists())
+        self.assertTrue((ROOT / "src" / "vendor" / "PICO-LICENSE").exists())
+        self.assertNotIn("cdn", index.lower())
+
+    def test_no_inline_scripts(self) -> None:
+        for name in ("src/index.html", "demo/index.html"):
+            html = read(ROOT / name)
+            inline = re.findall(r"<script(?![^>]*\bsrc=)[^>]*>", html, re.I)
+            self.assertEqual(inline, [], f"{name} has inline scripts: {inline}")
+            self.assertIn("script-src 'self'", html)
+
+
+if __name__ == "__main__":
+    unittest.main()

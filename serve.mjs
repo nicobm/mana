@@ -1,0 +1,133 @@
+/**
+ * Minimal static server for mana.
+ *
+ * - Serves the app as plain ES modules: no bundler, no build step.
+ * - Optionally proxies /cgi-bin/luci to a real router for local development.
+ * - Never compiles anything.
+ */
+
+import { createServer, request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const repoRoot = fileURLToPath(new URL('.', import.meta.url));
+const staticRoot = join(repoRoot, 'src');
+const port = Number(process.env.PORT ?? 5173);
+
+/**
+ * @param {string} key
+ * @returns {string | undefined}
+ */
+function readDotEnv(key) {
+  try {
+    const text = readFileSync(join(repoRoot, '.env'), 'utf8');
+
+    for (const line of text.split(/\r?\n/)) {
+      const match = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/i);
+      if (!match) continue;
+      if (match[1] === key) return match[2].replace(/^(['"])(.*)\1$/, '$2');
+    }
+  } catch {
+    /* .env is optional */
+  }
+
+  return undefined;
+}
+
+const target = process.env.LUCI_TARGET ?? readDotEnv('LUCI_TARGET');
+
+const types = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.json': 'application/json; charset=utf-8',
+  '.woff2': 'font/woff2',
+};
+
+/**
+ * @param {import('node:http').IncomingMessage} request
+ * @param {import('node:http').ServerResponse} response
+ * @param {URL} url
+ * @returns {void}
+ */
+function proxyLuci(request, response, url) {
+  if (!target) {
+    response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
+    response.end(
+      'No LUCI_TARGET configured. Add LUCI_TARGET=http://<router-ip> to .env or use ?demo=1.',
+    );
+    return;
+  }
+
+  const upstream = new URL(url.pathname + url.search, target);
+  const requestModule = upstream.protocol === 'https:' ? httpsRequest : httpRequest;
+  const headers = { ...request.headers, host: upstream.host };
+
+  // Keep the proxy simple: ask the router for uncompressed bodies.
+  delete headers['accept-encoding'];
+
+  const upstreamRequest = requestModule(
+    {
+      hostname: upstream.hostname,
+      port: upstream.port || (upstream.protocol === 'https:' ? 443 : 80),
+      path: upstream.pathname + upstream.search,
+      method: request.method,
+      headers,
+    },
+    (upstreamResponse) => {
+      response.writeHead(upstreamResponse.statusCode ?? 502, upstreamResponse.headers);
+      upstreamResponse.pipe(response);
+    },
+  );
+
+  upstreamRequest.on('error', (error) => {
+    if (!response.headersSent) {
+      response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
+    }
+    response.end(`Proxy error: ${error.message}`);
+  });
+
+  request.pipe(upstreamRequest);
+}
+
+const server = createServer(async (request, response) => {
+  const url = new URL(request.url ?? '/', `http://127.0.0.1:${port}`);
+
+  if (url.pathname.startsWith('/cgi-bin/luci')) {
+    proxyLuci(request, response, url);
+    return;
+  }
+
+  const relative =
+    url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1));
+  const file = normalize(join(staticRoot, relative));
+
+  if (!file.startsWith(staticRoot.endsWith(sep) ? staticRoot : staticRoot + sep)) {
+    response.writeHead(403);
+    response.end('Forbidden');
+    return;
+  }
+
+  try {
+    const body = await readFile(file);
+    response.writeHead(200, {
+      'content-type': types[extname(file)] ?? 'application/octet-stream',
+      'cache-control': 'no-store',
+    });
+    response.end(body);
+  } catch {
+    response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+    response.end('Not found');
+  }
+});
+
+server.listen(port, '127.0.0.1', () => {
+  console.log(`mana: http://127.0.0.1:${port}/`);
+  console.log(target ? `LuCI proxy: ${target}` : 'LuCI proxy: disabled (use ?demo=1)');
+});
