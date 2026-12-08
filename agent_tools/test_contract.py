@@ -252,6 +252,82 @@ class LuCIParityTests(unittest.TestCase):
         self.assert_options(luci, names, "luci chrony")
         self.assert_options(ours, names, "mana chrony")
 
+    def test_wireguard_peer_options(self) -> None:
+        luci = self.luci(
+            "protocols/luci-proto-wireguard/htdocs/luci-static/resources/"
+            "protocol/wireguard.js"
+        )
+        ours = read(ROOT / "src" / "lib" / "wireguard.js")
+        names = [
+            "public_key",
+            "private_key",
+            "preshared_key",
+            "allowed_ips",
+            "route_allowed_ips",
+            "endpoint_host",
+            "endpoint_port",
+            "persistent_keepalive",
+        ]
+        self.assert_options(luci, names, "luci wireguard")
+        self.assert_options(ours, names, "mana wireguard")
+
+    def test_firewall_zone_options(self) -> None:
+        luci = self.luci(
+            "applications/luci-app-firewall/htdocs/luci-static/resources/view/"
+            "firewall/zones.js"
+        )
+        ours = read(ROOT / "src" / "routes" / "firewall.js")
+        names = [
+            "input",
+            "output",
+            "forward",
+            "masq",
+            "mtu_fix",
+            "network",
+        ]
+        self.assert_options(luci, names, "luci firewall zones")
+        self.assert_options(ours, names, "mana firewall zones")
+
+        for name in ("flow_offloading", "flow_offloading_hw"):
+            with self.subTest(option=name):
+                self.assertIn(name, ours)
+
+    def test_password_uses_luci_setpassword(self) -> None:
+        luci = self.luci(
+            "modules/luci-mod-system/htdocs/luci-static/resources/view/system/"
+            "password.js"
+        )
+        ours = read(ROOT / "src" / "routes" / "admin.js")
+        for name in ("setPassword", "oldpassword", "rpcd"):
+            with self.subTest(option=name):
+                self.assertIn(name, luci)
+                self.assertIn(name, ours)
+
+    def test_flash_reset_uses_firstboot(self) -> None:
+        luci = self.luci(
+            "modules/luci-mod-system/htdocs/luci-static/resources/view/system/"
+            "flash.js"
+        )
+        ours = read(ROOT / "src" / "routes" / "flash.js")
+        for token in ("/sbin/firstboot", "'-r'", "'-y'"):
+            with self.subTest(token=token):
+                self.assertIn(token, luci)
+                self.assertIn(token, ours)
+
+    def test_chrony_system_ntp_uses_sysntpd(self) -> None:
+        luci = self.luci(
+            "modules/luci-mod-system/htdocs/luci-static/resources/view/system/"
+            "system.js"
+        )
+        ours = (
+            read(ROOT / "src" / "lib" / "chrony.js")
+            + read(ROOT / "src" / "routes" / "chrony.js")
+        )
+        self.assertIn("sysntpd", luci)
+        self.assertIn("sysntpd", ours)
+        self.assertIn("system", ours)
+        self.assertIn("ntp", ours)
+
     def test_ttyd_uses_enable_not_enabled(self) -> None:
         luci = self.luci(
             "applications/luci-app-ttyd/htdocs/luci-static/resources/view/ttyd/config.js"
