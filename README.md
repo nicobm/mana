@@ -18,7 +18,8 @@ stock LuCI backend.
    npm install
    ```
 
-2. Put the router address in `.env`:
+2. If the router is at OpenWrt's default `192.168.1.1`, you can skip this
+   step: it is the built-in default. Otherwise create `.env`:
 
    ```sh
    LUCI_TARGET=http://192.168.1.1
@@ -31,6 +32,9 @@ stock LuCI backend.
    ```
 
 4. Open `http://127.0.0.1:5173/`.
+
+If port 5173 is already in use, run `PORT=5174 npm run dev` (and open that
+port).
 
 The local server serves mana and proxies `/cgi-bin/luci` to the router. The
 router does **not** need mana installed, and the browser session/cookies are

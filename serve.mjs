@@ -38,7 +38,10 @@ function readDotEnv(key) {
   return undefined;
 }
 
-const target = process.env.LUCI_TARGET ?? readDotEnv('LUCI_TARGET');
+const configuredTarget = process.env.LUCI_TARGET ?? readDotEnv('LUCI_TARGET');
+// OpenWrt's factory LAN address. Override with LUCI_TARGET in .env or the
+// environment when the router uses a different address.
+const target = configuredTarget ?? 'http://192.168.1.1';
 
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -140,7 +143,19 @@ const server = createServer(async (request, response) => {
   }
 });
 
+server.on('error', (error) => {
+  if (error && error.code === 'EADDRINUSE') {
+    console.error(
+      `Port ${port} is already in use. Stop the other process or run PORT=${port + 1} npm run dev.`,
+    );
+    process.exit(1);
+  }
+  throw error;
+});
+
 server.listen(port, host, () => {
   console.log(`mana: http://${host}:${port}/`);
-  console.log(target ? `LuCI proxy: ${target}` : 'LuCI proxy: disabled (use ?demo=1)');
+  console.log(
+    `LuCI proxy: ${target}${configuredTarget ? '' : ' (default; set LUCI_TARGET in .env to override)'}`,
+  );
 });
