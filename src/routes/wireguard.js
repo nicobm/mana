@@ -570,7 +570,12 @@ function peerEditor() {
         { class: 'form-actions' },
         button({ class: 'btn', type: 'button', onclick: cancelEdit }, t('common.cancel')),
         button(
-          { class: 'btn primary', type: 'submit', disabled: saving },
+          {
+            class: 'btn primary',
+            type: 'submit',
+            disabled: saving,
+            onclick: save,
+          },
           () => (saving.val ? t('common.saving') : t('wg.savePeer')),
         ),
       ),

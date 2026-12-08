@@ -35,6 +35,17 @@ function randomToken(length) {
 }
 
 /**
+ * Random base64 payload shaped like a WireGuard key (32 bytes).
+ *
+ * @returns {string}
+ */
+function randomWireguardKey() {
+  return btoa(
+    String.fromCharCode(...Array.from({ length: 32 }, () => randomInt(0, 255))),
+  );
+}
+
+/**
  * Locally administered MAC with a fully random tail.
  *
  * @returns {string}
@@ -461,8 +472,8 @@ export async function demoCall(object, method, params = {}) {
   if (object === 'luci.wireguard' && method === 'generateKeyPair') {
     return /** @type {T} */ ({
       keys: {
-        priv: 'ZGVtby1wcml2YXRlLWtleS1mb3Itd2cwLXh4eHg9',
-        pub: 'ZGVtby1wdWJsaWMta2V5LWZvci13ZzAteXl5eT0=',
+        priv: randomWireguardKey(),
+        pub: randomWireguardKey(),
       },
     });
   }
@@ -470,7 +481,7 @@ export async function demoCall(object, method, params = {}) {
     return /** @type {T} */ ({
       keys: {
         priv: String(params.privkey ?? ''),
-        pub: 'ZGVtby1wdWJsaWMta2V5LWZvci13ZzAteXl5eT0=',
+        pub: randomWireguardKey(),
       },
     });
   }

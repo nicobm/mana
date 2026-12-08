@@ -104,6 +104,10 @@ async function refreshRuntime() {
 export async function loadWireguard(force = false) {
   if (wgLoaded.val && !force) return;
 
+  // The demo has no UCI WireGuard interface until the user creates one.
+  // Keep the in-memory demo interface when a peer save asks for a refresh.
+  if (demoMode && force && wgInterface.val) return;
+
   wgError.val = '';
 
   try {
