@@ -1,26 +1,18 @@
 import van from '../vendor/van.js';
-import { changesBar } from './changes-bar.js';
-import { changesDialog } from './changes-dialog.js';
 import { icon } from './icons.js';
 import { languageToggle } from './language-toggle.js';
 import { themeToggle } from './theme-toggle.js';
-import { changesOpen, pendingCount, refreshChanges } from '../lib/changes.js';
 import { demoMode } from '../lib/demo.js';
 import { t } from '../lib/i18n.js';
 import { route } from '../lib/router.js';
-import {
-  SERVICES,
-  SSH_SERVICE,
-  clearInstallLog,
-  installLog,
-  isInstalled,
-} from '../lib/services.js';
+import { SERVICES } from '../lib/services.js';
 import { board } from '../lib/system.js';
 
-const { div, span, a, button, header, aside, nav, main, b, small, pre } = van.tags;
+const { div, span, a, button, header, aside, nav, main, b, small } = van.tags;
 
 const STATUS_NAV = [
   { path: '/', label: 'nav.overview', icon: 'overview' },
+  { path: '/logs', label: 'nav.logs', icon: 'logs' },
 ];
 
 const NETWORK_NAV = [
@@ -28,15 +20,8 @@ const NETWORK_NAV = [
   { path: '/network/firewall', label: 'fw.title', icon: 'firewall' },
 ];
 
-const SYSTEM_NAV = [
-  { path: '/admin', label: 'nav.admin', icon: 'lock' },
-  { path: '/flash', label: 'nav.flash', icon: 'packages' },
-  { path: '/reboot', label: 'nav.reboot', icon: 'refresh' },
-  { path: '/ssh', label: 'nav.ssh', icon: 'terminal', service: SSH_SERVICE },
-];
-
 /**
- * @param {{ path: string, label: string, icon: string, service?: import('../lib/services.js').Service }} item
+ * @param {{ path: string, label: string, icon: string }} item
  * @param {() => void} closeMenu
  * @returns {HTMLAnchorElement}
  */
@@ -44,17 +29,14 @@ function navLink(item, closeMenu) {
   return a(
     {
       href: `#${item.path}`,
-      class: () => `nav-link${route.val === item.path ? ' active' : ''}`,
+      class: () => {
+        const activePath = route.val === '/network' ? '/network/dns' : route.val;
+        return `nav-link${activePath === item.path ? ' active' : ''}`;
+      },
       onclick: closeMenu,
     },
     icon(/** @type {any} */ (item.icon), 18),
-    span(item.service ? t(item.service.title) : t(item.label)),
-    item.service
-      ? span({
-          class: () => `svc-state${isInstalled(item.service) ? ' ok' : ''}`,
-          title: () => (isInstalled(item.service) ? t('nav.installed') : t('nav.notInstalled')),
-        })
-      : null,
+    span(t(item.label)),
   );
 }
 
@@ -82,21 +64,13 @@ function sidebar(menuOpen, closeMenu) {
         { class: 'nav-group' },
         div({ class: 'nav-label' }, t('nav.services')),
         SERVICES.map((service) =>
-          navLink(
-            { path: service.path, label: service.title, icon: service.icon, service },
-            closeMenu,
-          ),
+          navLink({ path: service.path, label: service.title, icon: service.icon }, closeMenu),
         ),
       ),
       div(
         { class: 'nav-group' },
         div({ class: 'nav-label' }, t('nav.network')),
         NETWORK_NAV.map((item) => navLink(item, closeMenu)),
-      ),
-      div(
-        { class: 'nav-group' },
-        div({ class: 'nav-label' }, t('nav.system')),
-        SYSTEM_NAV.map((item) => navLink(item, closeMenu)),
       ),
     ),
     div(
@@ -140,26 +114,7 @@ function topbar(session, onLogout, onMenu) {
       ),
     ),
     div({ class: 'topbar-spacer' }),
-    button(
-      {
-        class: 'changes-trigger',
-        type: 'button',
-        title: t('changes.title'),
-        onclick: () => {
-          void refreshChanges();
-          changesOpen.val = true;
-        },
-      },
-      icon('logs', 16),
-      span({ class: 'changes-trigger-label' }, t('changes.button')),
-      span(
-        {
-          class: 'changes-trigger-count',
-          style: () => (pendingCount.val ? '' : 'display:none'),
-        },
-        () => String(pendingCount.val),
-      ),
-    ),
+    span({ class: 'pill read-only', title: t('topbar.readOnlyHint') }, icon('lock', 13), t('topbar.readOnly')),
     span(
       { class: () => `pill${demoMode ? ' demo' : ''}` },
       span({ class: 'dot' }),
@@ -181,57 +136,6 @@ function topbar(session, onLogout, onMenu) {
         onclick: onLogout,
       },
       icon('logout', 18),
-    ),
-  );
-}
-
-/** @returns {HTMLElement} */
-function installLogPanel() {
-  const body = pre({ class: 'install-log-body' }, () => installLog.val?.text ?? '');
-
-  // Follow the output like a terminal unless the reader scrolled up.
-  van.derive(() => {
-    void installLog.val?.text;
-
-    if (!installLog.val) return;
-
-    queueMicrotask(() => {
-      if (
-        body.isConnected &&
-        body.scrollHeight - body.scrollTop - body.clientHeight < 48
-      ) {
-        body.scrollTop = body.scrollHeight;
-      }
-    });
-  });
-
-  return div(
-    {
-      class: () => `install-log-panel${installLog.val?.error ? ' error' : ''}`,
-      style: () => (installLog.val ? '' : 'display:none'),
-      role: 'status',
-    },
-    div(
-      { class: 'install-log-head' },
-      b(() => installLog.val?.title ?? ''),
-      button(
-        {
-          class: 'icon-btn',
-          type: 'button',
-          'aria-label': t('common.close'),
-          onclick: clearInstallLog,
-        },
-        icon('close', 15),
-      ),
-    ),
-    body,
-    div(
-      {
-        class: 'install-log-status',
-        style: () => (installLog.val?.running ? '' : 'display:none'),
-      },
-      span({ class: 'spinner small' }),
-      t('service.installRunning'),
     ),
   );
 }
@@ -272,8 +176,5 @@ export function shell(session, onLogout, renderContent) {
       ),
       main({ class: 'content' }, renderContent),
     ),
-    () => changesBar(),
-    installLogPanel(),
-    changesDialog(),
   );
 }

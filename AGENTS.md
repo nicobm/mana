@@ -2,6 +2,36 @@
 
 These rules are mandatory for any agent working on mana.
 
+## Read-only contract
+
+mana is a **read-only observability panel with one editable exception: client
+display aliases**. It displays router data and only persists the MAC → alias
+map; it never administers the router.
+
+- Except for the alias map, never add `uci.set`, `uci.add`, `uci.delete`,
+  `uci.apply`, `uci.commit`, `uci.changes`, `rc.init`, `system.reboot`,
+  `file.exec`, `file.write`, `luci.setPassword`, package-manager calls,
+  `firstboot`, ttyd or any other mutating endpoint.
+- Never add a form that stages UCI changes, an Apply/Discard bar, an install or
+  uninstall control, a reboot button, a firmware upload, a password form or a
+  web terminal.
+- **Alias exception:** client aliases are stored in `/etc/config/mana`, keyed by
+  MAC address, so they survive reloads. Only `src/lib/aliases.js` may call
+  `uci.get`, `uci.set`, `uci.add`, `uci.commit`, `uci.apply` or `uci.confirm`,
+  and only for the `mana` config with `id` and `alias` options. Never touch any
+  other UCI config.
+- The only allowed router writes are the LuCI login form POST and the alias map.
+  Logout is a GET to `/cgi-bin/luci/admin/logout`.
+- New data must come from read-only sources: `uci.get`, `system.board`,
+  `system.info`, `network.interface.dump`, `log.read`, `luci-rpc.*`, LuCI
+  service status helpers, or `service.list`.
+- Apart from the alias exception, if a feature needs to modify the router, do
+  not implement it in mana. Document that it belongs to classic LuCI or SSH.
+- `npm test` enforces this contract and must keep failing on any mutating RPC
+  call outside `src/lib/aliases.js`.
+- Do not re-add removed pages: Administration/password, Firmware/flash, Reboot,
+  SSH/ttyd, package installation or the global changes system.
+
 ## Never hardcode sensitive data
 
 Do not write any of the following into source, demo, tests, docs, fixtures or
@@ -40,6 +70,15 @@ installation.
   zones/rules, DoH default instances, the Chrony pool, service ports) may be
   fixed; they are product defaults, not user data.
 
+## CSS
+
+- Pico CSS is the base design system. Prefer semantic HTML and Pico classes over
+  new custom CSS.
+- Add custom CSS only for layout or branding that Pico cannot express.
+- When a feature is removed, delete its CSS. Do not leave dead selectors.
+- Keep `src/style.css` as small as possible; the custom layer is a last resort,
+  not the default.
+
 ## Source and demo parity
 
 - Every change under `src/` must be reflected in `demo/`.
@@ -57,26 +96,18 @@ installation.
 
 ## Hardcoded values
 
-mana fixes only these WireGuard values that do not exist in the router yet:
+mana displays values from the router. It does not create interfaces, generate
+keys or send configuration.
 
-- Peer DNS `10.8.0.1` in `src/lib/wireguard.js` (`WG_CLIENT_DNS`). Every peer
-  uses the tunnel address as DNS; it is included in the generated client config
-  and QR and is intentionally not editable.
-- Interface name `wg0` and interface address `10.8.0.1/24`, shown in the
-  create-interface form. Both are hardcoded, read-only and non-copyable,
-  matching the tunnel used by the guide.
+- The only fixed WireGuard value is the client DNS `10.8.0.1` in
+  `src/lib/wireguard.js` (`WG_CLIENT_DNS`). It is included in the read-only
+  client config and QR to match the tunnel used by the guide.
+- The WireGuard interface name, addresses and listen port are read from UCI.
+  They are not generated, edited or hardcoded in a form.
 
-The WireGuard interface **listen port is not hardcoded**. Generate a random
-port in the `53300`–`53399` range (near the guide's `53319`) at runtime when the
-create-interface form is shown, and send that value to UCI. The field is
-read-only and cannot be copied, like the address. If the range changes, update
-this document and `randomListenPort()` in `src/routes/wireguard.js`.
-
-Everything else must come from UCI/ubus. Editable form defaults and fallbacks
-(for example the DDNS provider fallback) are allowed only when they prefill a
-field the user can change; they must never be silently forced into the router.
-If a router value is missing, show empty or unavailable instead of inventing
-one.
+Everything else must come from UCI/ubus or a read-only status helper. If a
+router value is missing, show `—`, an empty state or an unavailable state
+instead of inventing one.
 
 Do not add another hardcoded configuration value without an explicit request.
 
@@ -97,7 +128,16 @@ Do not add another hardcoded configuration value without an explicit request.
    npm test
    ```
 
-2. Audit the working tree and staged files:
+2. Confirm the read-only contract:
+
+   ```sh
+   git grep -nE "call\('(uci|rc|system|file|luci)', *'(set|add|delete|apply|commit|init|reboot|exec|write|setPassword)'|setInitAction|firstboot" -- src ':(exclude)src/lib/aliases.js'
+   ```
+
+   There must be no matches outside `aliases.js`. Then review the alias
+   exception: it must only touch `config: 'mana'` with `id` and `alias`.
+
+3. Audit the working tree and staged files:
 
    ```sh
    git status --short
@@ -108,13 +148,13 @@ Do not add another hardcoded configuration value without an explicit request.
    Classify every match: documentation range, random demo value, or real data.
    Remove anything real.
 
-3. Confirm `.env` is not staged:
+4. Confirm `.env` is not staged:
 
    ```sh
    git diff --cached --name-only | grep -E '(^|/)\\.env$' && echo "STOP"
    ```
 
-4. Rebuild `demo/` after changing app data and verify two demo loads produce
+5. Rebuild `demo/` after changing app data and verify two demo loads produce
    different values.
 
 ## If sensitive data is committed

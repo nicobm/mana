@@ -61,6 +61,32 @@ const HOSTNAME = `mana-demo-${randomToken(4)}`;
 const ULA_PREFIX = `2001:db8:${randomToken(4)}:${randomToken(4)}::/48`;
 const DEVICE_MACS = [randomMac(), randomMac(), randomMac(), randomMac()];
 
+/**
+ * Counters must grow between polls so the dashboard's rate chart is meaningful.
+ * They are random at load and never decrease.
+ */
+const TRAFFIC = {
+  loopback: { rx: 4_294_967, tx: 4_294_967 },
+  lan: { rx: randomInt(1_000_000_000, 200_000_000_000), tx: randomInt(1_000_000_000, 500_000_000_000) },
+  wan: { rx: randomInt(1_000_000_000, 90_000_000_000), tx: randomInt(1_000_000_000, 20_000_000_000) },
+  wan6: { rx: randomInt(100_000_000, 8_000_000_000), tx: randomInt(10_000_000, 2_000_000_000) },
+};
+
+/**
+ * @param {keyof typeof TRAFFIC} key
+ * @param {number} rxMin
+ * @param {number} rxMax
+ * @param {number} txMin
+ * @param {number} txMax
+ * @returns {{ rx_bytes: number, tx_bytes: number }}
+ */
+function advanceTraffic(key, rxMin, rxMax, txMin, txMax) {
+  const entry = TRAFFIC[key];
+  entry.rx += randomInt(rxMin, rxMax);
+  entry.tx += randomInt(txMin, txMax);
+  return { rx_bytes: entry.rx, tx_bytes: entry.tx };
+}
+
 const NAME_PREFIXES = [
   'Amber',
   'Cobalt',
@@ -126,6 +152,11 @@ function uniqueDeviceNames(count, exclude = new Set()) {
 
 const CLIENT_COUNT = randomInt(4, 8);
 const CLIENT_NAMES = uniqueDeviceNames(CLIENT_COUNT);
+/** @type {Record<string, any> | null} */
+let demoWg = null;
+/** @type {{ time: number, priority: number, msg: string }[]} */
+let demoLogBuffer = [];
+let demoLogSeeded = false;
 
 const CLIENTS = CLIENT_NAMES.map((name, index) => ({
   name,
@@ -188,7 +219,7 @@ function interfaces() {  const up = uptime();
       device: 'lo',
       uptime: up,
       'ipv4-address': [{ address: '127.0.0.1', mask: 8 }],
-      statistics: { rx_bytes: 4_294_967, tx_bytes: 4_294_967 },
+      statistics: advanceTraffic('loopback', 0, 400, 0, 400),
     },
     {
       interface: 'lan',
@@ -197,7 +228,7 @@ function interfaces() {  const up = uptime();
       device: 'br-lan',
       uptime: up,
       'ipv4-address': [{ address: `${LAN_PREFIX}.1`, mask: 24 }],
-      statistics: { rx_bytes: randomInt(1_000_000_000, 200_000_000_000), tx_bytes: randomInt(1_000_000_000, 500_000_000_000) },
+      statistics: advanceTraffic('lan', 60_000, 900_000, 40_000, 600_000),
     },
     {
       interface: 'wan',
@@ -206,7 +237,9 @@ function interfaces() {  const up = uptime();
       device: 'eth0.2',
       uptime: up - 42,
       'ipv4-address': [{ address: WAN_IP, mask: 24 }],
-      statistics: { rx_bytes: randomInt(1_000_000_000, 90_000_000_000), tx_bytes: randomInt(1_000_000_000, 20_000_000_000) },
+      route: [{ nexthop: '203.0.113.1' }],
+      'dns-server': ['203.0.113.1', '198.51.100.1'],
+      statistics: advanceTraffic('wan', 40_000, 700_000, 12_000, 220_000),
     },
     {
       interface: 'wan6',
@@ -215,7 +248,7 @@ function interfaces() {  const up = uptime();
       device: 'eth0.2',
       uptime: up - 40,
       'ipv6-address': [{ address: '2001:db8::2', mask: 64 }],
-      statistics: { rx_bytes: randomInt(100_000_000, 8_000_000_000), tx_bytes: randomInt(10_000_000, 2_000_000_000) },
+      statistics: advanceTraffic('wan6', 4_000, 80_000, 1_000, 30_000),
     },
   ];
 }
@@ -236,9 +269,101 @@ function dhcpLeases() {
 }
 
 function wireGuard() {
-  const now = Math.floor(Date.now() / 1000);
+  if (demoWg) return demoWg;
 
-  return {};
+  const now = Math.floor(Date.now() / 1000);
+  const count = 2 + Math.floor(Math.random() * 3);
+  const names = uniqueDeviceNames(count, new Set(CLIENT_NAMES));
+  const peers = names.slice(0, count).map((name, index) => {
+    const online = index === 0 ? true : Math.random() > 0.3;
+    return {
+      name,
+      allowed_ips: [`${LAN_PREFIX}.${100 + index}/32`],
+      public_key: randomWireguardKey(),
+      endpoint: `${WAN_IP}:${randomInt(30000, 65000)}`,
+      latest_handshake: online
+        ? now - randomInt(5, 150)
+        : now - randomInt(3000, 200000),
+      transfer_rx: randomInt(10_000, 900_000_000),
+      transfer_tx: randomInt(10_000, 400_000_000),
+    };
+  });
+
+  demoWg = {
+    wg0: {
+      name: 'wg0',
+      up: true,
+      listen_port: 53300 + randomInt(0, 99),
+      peers,
+    },
+  };
+
+  return demoWg;
+}
+
+/**
+ * One synthetic syslog entry. Uses only documentation ranges and the random
+ * demo client names.
+ *
+ * @param {number} time
+ * @returns {{ time: number, priority: number, msg: string }}
+ */
+function makeLogEntry(time) {
+  const pid = randomInt(1000, 9000);
+  const client = CLIENTS[randomInt(0, CLIENTS.length - 1)];
+  const host = `${randomToken(6)}.example.net`;
+  const ip = `${LAN_PREFIX}.${2 + randomInt(0, 250)}`;
+  const sec = uptime();
+  const templates = [
+    { priority: 0 * 8 + 6, msg: `kernel: [${sec}.${randomInt(0, 999)}] br-lan: port ${1 + randomInt(0, 4)} entered forwarding state` },
+    { priority: 0 * 8 + 6, msg: `kernel: [${sec}.${randomInt(0, 999)}] IPv6: ADDRCONF(NETDEV_CHANGE): eth0.2: link becomes ready` },
+    { priority: 3 * 8 + 6, msg: `netifd: Interface 'wan' is now up` },
+    { priority: 3 * 8 + 4, msg: `netifd: Interface 'wan' is now down` },
+    { priority: 3 * 8 + 6, msg: `dnsmasq[${pid}]: query[A] ${host} from ${ip}` },
+    { priority: 3 * 8 + 6, msg: `dnsmasq[${pid}]: forwarded ${host} to 127.0.0.1#5053` },
+    { priority: 3 * 8 + 6, msg: `dnsmasq[${pid}]: reply ${host} is 203.0.113.${2 + randomInt(0, 250)}` },
+    { priority: 4 * 8 + 5, msg: `dropbear[${pid}]: login attempt from ${ip}` },
+    { priority: 12 * 8 + 6, msg: `chronyd: Selected source 203.0.113.${2 + randomInt(0, 250)}` },
+    { priority: 3 * 8 + 6, msg: `adblock-fast: blocklist update completed (${100_000 + randomInt(0, 800_000)} domains)` },
+    { priority: 3 * 8 + 6, msg: `wireguard: wg0: peer ${client.name} handshake completed` },
+    { priority: 3 * 8 + 6, msg: `uhttpd[${pid}]: request: GET /cgi-bin/luci/admin/ubus` },
+    { priority: 3 * 8 + 6, msg: `odhcpd[${pid}]: DHCPV6 CONFIRM from ${ip}` },
+  ];
+  const pick = templates[randomInt(0, templates.length - 1)];
+
+  return { time, priority: pick.priority, msg: pick.msg };
+}
+
+/** @returns {void} */
+function seedDemoLog() {
+  if (demoLogSeeded) return;
+
+  demoLogSeeded = true;
+  let time = Date.now() - 45 * 60 * 1000;
+
+  for (let index = 0; index < 160; index += 1) {
+    time += randomInt(700, 5000);
+    demoLogBuffer.push(makeLogEntry(time));
+  }
+}
+
+/**
+ * @param {number} lines
+ * @returns {{ time: number, priority: number, msg: string }[]}
+ */
+function demoLog(lines) {
+  seedDemoLog();
+
+  const append = 1 + Math.floor(Math.random() * 3);
+  for (let index = 0; index < append; index += 1) {
+    demoLogBuffer.push(makeLogEntry(Date.now()));
+  }
+
+  if (demoLogBuffer.length > 800) {
+    demoLogBuffer = demoLogBuffer.slice(-800);
+  }
+
+  return demoLogBuffer.slice(-Math.max(1, Math.min(lines || 400, 1000)));
 }
 
 /**
@@ -460,43 +585,20 @@ export async function demoCall(object, method, params = {}) {
       },
     });
   }
-  if (object === 'luci.https-dns-proxy' && method === 'setInitAction') {
-    return /** @type {T} */ ({ result: true });
-  }
   if (object === 'luci.wireguard' && method === 'getWgInstances') {
     return /** @type {T} */ (wireGuard());
   }
-  if (object === 'luci.wireguard' && method === 'generatePsk') {
-    return /** @type {T} */ ({ psk: `${randomToken(43)}=` });
-  }
-  if (object === 'luci.wireguard' && method === 'generateKeyPair') {
+  if (object === 'log' && method === 'read') {
     return /** @type {T} */ ({
-      keys: {
-        priv: randomWireguardKey(),
-        pub: randomWireguardKey(),
-      },
+      log: demoLog(Number(params.lines) || 400),
     });
   }
-  if (object === 'luci.wireguard' && method === 'getPublicAndPrivateKeyFromPrivate') {
-    return /** @type {T} */ ({
-      keys: {
-        priv: String(params.privkey ?? ''),
-        pub: randomWireguardKey(),
-      },
-    });
-  }
-  if (object === 'system' && method === 'reboot') return /** @type {T} */ ({});
   if (object === 'rc' && method === 'list') {
     return /** @type {T} */ ({ sysntpd: { enabled: 1, running: true } });
-  }
-  if (object === 'rc' && method === 'init') return /** @type {T} */ ({ result: true });
-  if (object === 'system' && method === 'validate_firmware_image') {
-    return /** @type {T} */ ({});
   }
   if (object === 'uci' && method === 'get') {
     return /** @type {T} */ (uci(String(params.config ?? '')));
   }
-  if (object === 'uci' && (method === 'set' || method === 'apply')) return /** @type {T} */ ({});
   if (object === 'file' && method === 'list') {
     const path = String(params.path ?? '');
 
@@ -546,9 +648,6 @@ export async function demoCall(object, method, params = {}) {
     }
 
     return /** @type {T} */ ({ data: '' });
-  }
-  if (object === 'file' && method === 'exec') {
-    return /** @type {T} */ ({ code: 0, stdout: '', stderr: '' });
   }
 
   throw new Error(`demo: método sin mock ${object}.${method}`);

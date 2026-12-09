@@ -1,7 +1,6 @@
 // @ts-check
 
 import van from '../vendor/van.js';
-import { markDemoChange, refreshChanges } from './changes.js';
 import { demoMode } from './demo.js';
 import { routerHost } from './host.js';
 import { call } from './rpc.js';
@@ -40,32 +39,6 @@ export const wgInterface = van.state(null);
 export const wgPeers = van.state([]);
 /** @type {import('../vendor/van.js').State<Record<string, any>>} */
 export const wgRuntime = van.state({});
-/** @type {import('../vendor/van.js').State<string>} */
-export const wgVersion = van.state('');
-
-/** @returns {Promise<void>} */
-async function refreshVersion() {
-  if (demoMode) {
-    if (!wgVersion.val) {
-      const year = 2021 + Math.floor(Math.random() * 5);
-      const month = String(1 + Math.floor(Math.random() * 12)).padStart(2, '0');
-      const day = String(1 + Math.floor(Math.random() * 28)).padStart(2, '0');
-      wgVersion.val = `1.0.${year}${month}${day}`;
-    }
-    return;
-  }
-
-  try {
-    const reply = await call('file', 'exec', {
-      command: '/usr/bin/wg',
-      params: ['--version'],
-    });
-    const match = String(reply?.stdout ?? '').match(/v([0-9][^\s]*)/);
-    wgVersion.val = match ? match[1] : '';
-  } catch {
-    wgVersion.val = '';
-  }
-}
 
 /**
  * @param {unknown} value
@@ -86,6 +59,92 @@ function list(value) {
   return [String(value)];
 }
 
+/**
+ * @param {number} min
+ * @param {number} max
+ * @returns {number}
+ */
+function randomInt(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+/**
+ * @returns {string}
+ */
+function randomKey() {
+  return btoa(
+    String.fromCharCode(...Array.from({ length: 32 }, () => randomInt(0, 255))),
+  );
+}
+
+/**
+ * Synthetic peers for the static demo. Generated at runtime and never reused
+ * between loads.
+ *
+ * @param {string} ifaceKey
+ * @returns {{ iface: WgInterface, peers: WgPeer[], runtime: Record<string, any> }}
+ */
+function demoWireguard(ifaceKey) {
+  const suffixes = ['Phone', 'Laptop', 'Tablet', 'Home', 'Travel', 'Work'];
+  const count = randomInt(2, 5);
+  const names = [...suffixes]
+    .sort(() => Math.random() - 0.5)
+    .slice(0, count)
+    .map((name) => `${name} ${String.fromCharCode(65 + randomInt(0, 25))}${randomInt(10, 99)}`);
+  const iface = {
+    key: ifaceKey,
+    name: ifaceKey,
+    privateKey: randomKey(),
+    publicKey: randomKey(),
+    listenPort: String(53300 + randomInt(0, 99)),
+    addresses: [`10.8.0.1/24`, `2001:db8:${randomInt(1, 9)}::1/64`],
+    up: true,
+  };
+  const now = Math.floor(Date.now() / 1000);
+  const peers = names.map((description, index) => {
+    const ip = `10.8.0.${index + 2}`;
+    return {
+      key: `demo_peer_${applicationSuffix(index)}`,
+      description,
+      publicKey: randomKey(),
+      privateKey: randomKey(),
+      presharedKey: randomKey(),
+      allowedIps: [`${ip}/32`],
+      endpointHost: '',
+      endpointPort: '',
+      keepalive: '25',
+    };
+  });
+  const runtime = {
+    [ifaceKey]: {
+      peers: peers.map((peer, index) => {
+        const online = index === 0 ? true : Math.random() > 0.35;
+        const handshake = online
+          ? now - randomInt(4, 150)
+          : now - randomInt(3000, 200000);
+        return {
+          public_key: peer.publicKey,
+          allowed_ips: peer.allowedIps,
+          endpoint: `203.0.113.${randomInt(2, 250)}:${randomInt(30000, 65000)}`,
+          latest_handshake: handshake,
+          transfer_rx: randomInt(10_000, 900_000_000),
+          transfer_tx: randomInt(10_000, 400_000_000),
+        };
+      }),
+    },
+  };
+
+  return { iface, peers, runtime };
+}
+
+/**
+ * @param {number} index
+ * @returns {string}
+ */
+function applicationSuffix(index) {
+  return `p${index + 1}_${Math.random().toString(16).slice(2, 8)}`;
+}
+
 /** @returns {Promise<void>} */
 async function refreshRuntime() {
   if (demoMode) return;
@@ -103,16 +162,24 @@ async function refreshRuntime() {
  * @returns {Promise<void>}
  */
 export async function loadWireguard(force = false) {
-  if (wgLoaded.val && !force) return;
-
-  // The demo has no UCI WireGuard interface until the user creates one.
-  // Keep the in-memory demo interface when a peer save asks for a refresh.
-  if (demoMode && force && wgInterface.val) return;
+  if (wgLoaded.val && !force) {
+    await refreshRuntime();
+    return;
+  }
 
   wgError.val = '';
 
   try {
-    await refreshVersion();
+    if (demoMode) {
+      if (!wgLoaded.val) {
+        const demo = demoWireguard('wg0');
+        wgInterface.val = demo.iface;
+        wgPeers.val = demo.peers;
+        wgRuntime.val = demo.runtime;
+      }
+      wgLoaded.val = true;
+      return;
+    }
 
     const configReply = await call('uci', 'get', { config: WG_CONFIG });
     const values = configReply?.values ?? {};
@@ -126,6 +193,7 @@ export async function loadWireguard(force = false) {
     if (!interfaceEntry) {
       wgInterface.val = null;
       wgPeers.val = [];
+      wgRuntime.val = {};
       wgLoaded.val = true;
       return;
     }
@@ -202,170 +270,6 @@ export async function loadWireguard(force = false) {
 
 /**
  * @param {WgPeer} peer
- * @returns {Promise<void>}
- */
-export async function saveWireguardPeer(peer) {
-  const values = {
-    description: peer.description.trim(),
-    public_key: peer.publicKey.trim(),
-    ...(peer.privateKey.trim() ? { private_key: peer.privateKey.trim() } : {}),
-    ...(peer.presharedKey.trim() ? { preshared_key: peer.presharedKey.trim() } : {}),
-    allowed_ips: peer.allowedIps,
-    ...(peer.endpointHost.trim() ? { endpoint_host: peer.endpointHost.trim() } : {}),
-    ...(peer.endpointPort.trim() ? { endpoint_port: peer.endpointPort.trim() } : {}),
-    persistent_keepalive: peer.keepalive.trim() || '25',
-    route_allowed_ips: '1',
-  };
-
-  if (demoMode) {
-    const lines = peer.key
-      ? [
-          `uci set network.${peer.key}.description='${peer.description}'`,
-          `uci set network.${peer.key}.public_key='${peer.publicKey}'`,
-          `uci set network.${peer.key}.allowed_ips='${peer.allowedIps.join(' ')}'`,
-          `uci set network.${peer.key}.persistent_keepalive='${peer.keepalive}'`,
-        ]
-      : [
-          `uci add network wireguard_peer # =${peer.description}`,
-          `uci set network.@wireguard_peer[-1].public_key='${peer.publicKey}'`,
-          `uci set network.@wireguard_peer[-1].allowed_ips='${peer.allowedIps.join(' ')}'`,
-          `uci set network.@wireguard_peer[-1].persistent_keepalive='${peer.keepalive}'`,
-        ];
-
-    const next = peer.key
-      ? wgPeers.val.map((item) => (item.key === peer.key ? peer : item))
-      : [...wgPeers.val, { ...peer, key: `demo_peer_${wgPeers.val.length}` }];
-    wgPeers.val = next;
-    markDemoChange(WG_CONFIG, lines);
-    return;
-  }
-
-  if (peer.key) {
-    await call('uci', 'set', {
-      config: WG_CONFIG,
-      section: peer.key,
-      values,
-    });
-  } else {
-    await call('uci', 'add', {
-      config: WG_CONFIG,
-      type: 'wireguard_peer',
-      values,
-    });
-  }
-
-  await refreshChanges();
-}
-
-/**
- * @param {string} key
- * @returns {Promise<void>}
- */
-export async function deleteWireguardPeer(key) {
-  if (demoMode) {
-    wgPeers.val = wgPeers.val.filter((peer) => peer.key !== key);
-    markDemoChange(WG_CONFIG, [`uci del network.${key}`]);
-    return;
-  }
-
-  await call('uci', 'delete', { config: WG_CONFIG, section: key });
-  await refreshChanges();
-}
-
-/**
- * Create the single WireGuard interface managed by mana.
- *
- * @param {{ name: string, listenPort: string, address: string }} input
- * @returns {Promise<void>}
- */
-export async function createWireguardInterface(input) {
-  const keys = await generateWireguardKeys();
-  const values = {
-    proto: 'wireguard',
-    private_key: keys.priv,
-    listen_port: input.listenPort.trim() || '51820',
-    addresses: [input.address.trim() || '10.8.0.1/24'],
-  };
-
-  if (demoMode) {
-    wgInterface.val = {
-      key: input.name.trim() || 'wg0',
-      name: input.name.trim() || 'wg0',
-      privateKey: keys.priv,
-      publicKey: keys.pub,
-      listenPort: values.listen_port,
-      addresses: values.addresses,
-      up: false,
-    };
-    wgPeers.val = [];
-
-    const name = input.name.trim() || 'wg0';
-    markDemoChange(WG_CONFIG, [
-      `uci add network interface # =${name}`,
-      `uci set network.${name}.proto='wireguard'`,
-      `uci set network.${name}.listen_port='${values.listen_port}'`,
-      `uci set network.${name}.addresses='${values.addresses.join(' ')}'`,
-    ]);
-    wgLoaded.val = true;
-    return;
-  }
-
-  await call('uci', 'add', {
-    config: WG_CONFIG,
-    type: 'interface',
-    name: input.name.trim() || 'wg0',
-    values,
-  });
-  await refreshChanges();
-  await loadWireguard(true);
-}
-
-/**
- * Bring the interface up or down with netifd, the same way LuCI's interface
- * page does.
- *
- * @param {'start' | 'stop' | 'restart'} action
- * @returns {Promise<void>}
- */
-export async function runWireguardAction(action) {
-  const iface = wgInterface.val;
-  if (!iface) return;
-
-  if (demoMode) {
-    await new Promise((resolve) => setTimeout(resolve, 450));
-    wgInterface.val = { ...iface, up: action !== 'stop' };
-    return;
-  }
-
-  if (action !== 'start') {
-    await call('file', 'exec', { command: '/sbin/ifdown', params: [iface.key] });
-  }
-
-  if (action !== 'stop') {
-    await call('file', 'exec', { command: '/sbin/ifup', params: [iface.key] });
-  }
-
-  await new Promise((resolve) => setTimeout(resolve, 700));
-  await loadWireguard(true);
-}
-
-/** @returns {Promise<{ priv: string, pub: string }>} */
-export async function generateWireguardKeys() {
-  const reply = await call('luci.wireguard', 'generateKeyPair');
-  return {
-    priv: text(reply?.keys?.priv),
-    pub: text(reply?.keys?.pub),
-  };
-}
-
-/** @returns {Promise<string>} */
-export async function generateWireguardPsk() {
-  const reply = await call('luci.wireguard', 'generatePsk');
-  return text(reply?.psk);
-}
-
-/**
- * @param {WgPeer} peer
  * @returns {Record<string, any> | null}
  */
 export function peerRuntime(peer) {
@@ -380,8 +284,19 @@ export function peerRuntime(peer) {
 }
 
 /**
- * Client configuration for a peer. Allowed IPs are the client's tunnel
- * addresses, so editing them changes the generated QR.
+ * @param {WgPeer} peer
+ * @returns {boolean}
+ */
+export function peerOnline(peer) {
+  const runtime = peerRuntime(peer);
+  const handshake = Number(runtime?.latest_handshake ?? 0);
+
+  return handshake > 0 && Date.now() / 1000 - handshake < 180;
+}
+
+/**
+ * Client configuration for an existing peer. It is only rendered on screen:
+ * mana never writes it back to the router.
  *
  * @param {WgPeer} peer
  * @param {string} endpointHost

@@ -31,6 +31,20 @@ export function formatBytes(bytes) {
 }
 
 /**
+ * Bytes per second as a compact transfer rate.
+ *
+ * @param {number | undefined} bytesPerSecond
+ * @returns {string}
+ */
+export function formatRate(bytesPerSecond) {
+  if (!bytesPerSecond || !Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) {
+    return '0 B/s';
+  }
+
+  return `${formatBytes(bytesPerSecond)}/s`;
+}
+
+/**
  * @param {number} part
  * @param {number} total
  * @returns {number}

@@ -1,7 +1,6 @@
 // @ts-check
 
 import van from '../vendor/van.js';
-import { markDemoChange, refreshChanges } from './changes.js';
 import { demoMode } from './demo.js';
 import { call } from './rpc.js';
 
@@ -12,7 +11,7 @@ export const ADBLOCK_SERVICE = 'adblock-fast';
  * @typedef {'block' | 'allow'} AdblockAction
  *
  * @typedef {object} AdblockList
- * @property {string} key UCI section name, empty for a list added locally.
+ * @property {string} key
  * @property {string} name
  * @property {string} url
  * @property {AdblockAction} action
@@ -45,104 +44,14 @@ const DEFAULT_SETTINGS = /** @type {AdblockSettings} */ ({
   led: '',
 });
 
-const DEMO_LISTS = /** @type {AdblockList[]} */ ([
-  {
-    key: 'hagezi_pro',
-    name: 'Hagezi - Pro',
-    url: 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/dnsmasq/pro.txt',
-    action: 'block',
-    enabled: false,
-    size: 4445962,
-  },
-  {
-    key: 'adguard_cname_trackers',
-    name: 'AdguardTeam - CNAME Trackers',
-    url: 'https://raw.githubusercontent.com/AdguardTeam/cname-trackers/master/data/combined_disguised_trackers_justdomains.txt',
-    action: 'block',
-    enabled: false,
-    size: 6239027,
-  },
-  {
-    key: 'oisd_big',
-    name: 'OISD - Big',
-    url: 'https://big.oisd.nl/domainswild',
-    action: 'block',
-    enabled: false,
-    size: 6165627,
-  },
-  {
-    key: 'stevenblack_unified',
-    name: 'StevenBlack - Unified hosts',
-    url: 'https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts',
-    action: 'block',
-    enabled: false,
-    size: 4791992,
-  },
-  {
-    key: '1hosts_lite',
-    name: '1Hosts - Lite',
-    url: 'https://raw.githubusercontent.com/badmojr/1Hosts/master/Lite/hosts.txt',
-    action: 'block',
-    enabled: false,
-    size: 2789212,
-  },
-  {
-    key: 'bongochong_combined',
-    name: 'Bongochong - Combined Privacy Block Lists (TLD Optimized)',
-    url: 'https://raw.githubusercontent.com/bongochong/CombinedPrivacyBlockLists/master/NoFormatting/cpbl-opt.txt',
-    action: 'block',
-    enabled: false,
-    size: 2610954,
-  },
-  {
-    key: 'cert_polska',
-    name: 'CERT Polska - Dangerous Websites',
-    url: 'https://hole.cert.pl/domains/domains_hosts.txt',
-    action: 'block',
-    enabled: false,
-    size: 2726298,
-  },
-  {
-    key: 'kboghaddy_youtube',
-    name: 'Kboghaddy - YouTube Ads DNS',
-    url: 'https://raw.githubusercontent.com/kboghdady/youTube_ads_4_pi-hole/master/youtubelist.txt',
-    action: 'block',
-    enabled: false,
-    size: 552980,
-  },
-  {
-    key: 'adguard_cname_clickthroughs',
-    name: 'AdguardTeam - CNAME Clickthroughs',
-    url: 'https://raw.githubusercontent.com/AdguardTeam/cname-trackers/master/data/combined_disguised_clickthroughs_justdomains.txt',
-    action: 'block',
-    enabled: false,
-    size: 362168,
-  },
-  {
-    key: 'someonewhocares',
-    name: 'SomeoneWhoCares - Hosts',
-    url: 'https://someonewhocares.org/hosts/hosts',
-    action: 'block',
-    enabled: false,
-    size: 394854,
-  },
-  {
-    key: 'winhelp2002',
-    name: 'WinHelp2002 MVPS - Hosts',
-    url: 'https://winhelp2002.mvps.org/hosts.txt',
-    action: 'block',
-    enabled: false,
-    size: 334858,
-  },
-  {
-    key: 'adaway',
-    name: 'AdAway - Hosts',
-    url: 'https://adaway.org/hosts.txt',
-    action: 'block',
-    enabled: false,
-    size: 243456,
-  },
-]);
+const LIST_CATALOGUE = [
+  ['Hagezi - Pro', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/dnsmasq/pro.txt'],
+  ['OISD - Big', 'https://big.oisd.nl/domainswild'],
+  ['StevenBlack - Unified hosts', 'https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts'],
+  ['1Hosts - Lite', 'https://raw.githubusercontent.com/badmojr/1Hosts/master/Lite/hosts.txt'],
+  ['AdAway - Hosts', 'https://adaway.org/hosts.txt'],
+  ['WinHelp2002 MVPS - Hosts', 'https://winhelp2002.mvps.org/hosts.txt'],
+];
 
 export const adblockLoaded = van.state(false);
 /** @type {import('../vendor/van.js').State<string>} */
@@ -159,10 +68,6 @@ export const adblockBlocked = van.state([]);
 export const adblockStatus = van.state(null);
 /** @type {import('../vendor/van.js').State<Record<string, any>>} */
 export const adblockPlatform = van.state({});
-
-/** @type {{settings: AdblockSettings, lists: AdblockList[], allowed: string[], blocked: string[]} | null} */
-let baseline = null;
-let settingsKey = 'config';
 
 /**
  * @param {unknown} value
@@ -209,28 +114,7 @@ function actionValue(value) {
   return text(value) === 'allow' ? 'allow' : 'block';
 }
 
-/**
- * @returns {string}
- */
-function freeze() {
-  return JSON.stringify({
-    settings: adblockSettings.val,
-    lists: adblockLists.val,
-    allowed: adblockAllowed.val,
-    blocked: adblockBlocked.val,
-  });
-}
-
-/** @returns {void} */
-export function captureAdblockBaseline() {
-  baseline = JSON.parse(freeze());
-}
-
-/**
- * Refresh only the live service status, so a draft is never overwritten.
- *
- * @returns {Promise<void>}
- */
+/** @returns {Promise<void>} */
 export async function refreshAdblockStatus() {
   if (demoMode) return;
 
@@ -251,15 +135,62 @@ export async function refreshAdblockStatus() {
         : [],
     };
   } catch {
-    // A status refresh must never break a staged edit.
+    // The configured lists remain visible without the status helper.
   }
 }
 
-/**
- * @returns {Promise<void>}
- */
+/** @returns {void} */
+function loadDemo() {
+  const chosen = [...LIST_CATALOGUE]
+    .sort(() => Math.random() - 0.5)
+    .slice(0, 2 + Math.floor(Math.random() * 4));
+  const enabled = Math.random() > 0.2;
+
+  adblockSettings.val = {
+    ...DEFAULT_SETTINGS,
+    enabled,
+    forceDns: Math.random() > 0.4 ? '1' : '0',
+    verbosity: String(Math.floor(Math.random() * 3)),
+  };
+  adblockLists.val = chosen.map(([name, url], index) => ({
+    key: `demo_list_${index}`,
+    name,
+    url,
+    action: 'block',
+    enabled: enabled ? Math.random() > 0.25 : false,
+    size: 200_000 + Math.floor(Math.random() * 8_000_000),
+  }));
+
+  if (enabled && !adblockLists.val.some((list) => list.enabled)) {
+    adblockLists.val[0].enabled = true;
+  }
+
+  adblockAllowed.val = ['example.com', 'example.net'];
+  adblockBlocked.val = ['ads.example.org', `tracker-${Math.random().toString(16).slice(2, 8)}.example.net`];
+  const running = enabled && Math.random() > 0.15;
+  adblockStatus.val = {
+    version: `1.2.${Math.floor(Math.random() * 6)}-r${Math.floor(Math.random() * 9)}`,
+    state: running ? 'statusSuccess' : 'statusStopped',
+    enabled,
+    running,
+    entries: running ? 10_000 + Math.floor(Math.random() * 900_000) : 0,
+    dns: 'dnsmasq.servers',
+    forceDnsActive: adblockSettings.val.forceDns === '1',
+    forceDnsPorts: [53, 853],
+  };
+  adblockPlatform.val = {
+    dnsmasq_installed: true,
+    dnsmasq_ipset_support: false,
+    dnsmasq_nftset_support: true,
+    smartdns_installed: false,
+    unbound_installed: false,
+    leds: [],
+  };
+}
+
+/** @returns {Promise<void>} */
 export async function loadAdblock() {
-  if (adblockLoaded.val && baseline) {
+  if (adblockLoaded.val) {
     await refreshAdblockStatus();
     return;
   }
@@ -268,33 +199,7 @@ export async function loadAdblock() {
 
   try {
     if (demoMode) {
-      adblockSettings.val = { ...DEFAULT_SETTINGS, enabled: false, forceDns: '1' };
-      adblockLists.val = DEMO_LISTS.map((list, index) => ({
-        ...list,
-        enabled: false,
-        size: Math.floor(list.size * (0.7 + Math.random() * 0.6)),
-      }));
-      adblockAllowed.val = ['example.com'];
-      adblockBlocked.val = ['ads.example.org'];
-      adblockStatus.val = {
-        version: '1.2.4-r4',
-        state: 'statusStopped',
-        enabled: false,
-        running: false,
-        entries: 0,
-        dns: 'dnsmasq.servers',
-        forceDnsActive: false,
-        forceDnsPorts: [53, 853],
-      };
-      adblockPlatform.val = {
-        dnsmasq_installed: true,
-        dnsmasq_ipset_support: false,
-        dnsmasq_nftset_support: true,
-        smartdns_installed: false,
-        unbound_installed: false,
-        leds: [],
-      };
-      captureAdblockBaseline();
+      loadDemo();
       adblockLoaded.val = true;
       return;
     }
@@ -319,7 +224,6 @@ export async function loadAdblock() {
       ) ?? null;
 
     const config = configEntry?.[1] ?? {};
-    settingsKey = configEntry?.[0] ?? 'config';
 
     adblockSettings.val = {
       enabled: config.enabled == null ? true : truthy(config.enabled),
@@ -367,266 +271,8 @@ export async function loadAdblock() {
         size: sizes.get(text(value.url)) ?? 0,
       }));
 
-    captureAdblockBaseline();
     adblockLoaded.val = true;
   } catch (error) {
     adblockError.val = error instanceof Error ? error.message : String(error);
   }
-}
-
-/**
- * @param {AdblockList} left
- * @param {AdblockList} right
- * @returns {boolean}
- */
-function sameList(left, right) {
-  return (
-    left.name === right.name &&
-    left.url === right.url &&
-    left.action === right.action &&
-    left.enabled === right.enabled
-  );
-}
-
-/**
- * Stage every difference against the loaded snapshot.
- *
- * @returns {Promise<boolean>} true when there was something to stage.
- */
-export async function saveAdblock() {
-  if (!baseline) return false;
-
-  const previous = /** @type {{settings: AdblockSettings, lists: AdblockList[], allowed: string[], blocked: string[]}} */ (
-    JSON.parse(JSON.stringify(baseline))
-  );
-
-  const settings = adblockSettings.val;
-  const settingsChanged =
-    settings.enabled !== previous.settings.enabled ||
-    settings.dns !== previous.settings.dns ||
-    settings.forceDns !== previous.settings.forceDns ||
-    settings.verbosity !== previous.settings.verbosity ||
-    settings.led !== previous.settings.led;
-
-  const previousByKey = new Map(previous.lists.map((list) => [list.key, list]));
-  const currentByKey = new Map(adblockLists.val.map((list) => [list.key, list]));
-
-  const added = adblockLists.val.filter((list) => !list.key);
-  const removed = previous.lists.filter((list) => !currentByKey.has(list.key));
-  const changed = adblockLists.val.filter((list) => {
-    if (!list.key) return false;
-    const old = previousByKey.get(list.key);
-    return old ? !sameList(old, list) : false;
-  });
-
-  const allowedChanged =
-    JSON.stringify(adblockAllowed.val) !== JSON.stringify(previous.allowed);
-  const blockedChanged =
-    JSON.stringify(adblockBlocked.val) !== JSON.stringify(previous.blocked);
-
-  if (
-    !settingsChanged &&
-    !added.length &&
-    !removed.length &&
-    !changed.length &&
-    !allowedChanged &&
-    !blockedChanged
-  ) {
-    return false;
-  }
-
-  if (demoMode) {
-    await new Promise((resolve) => setTimeout(resolve, 350));
-
-    const lines = [];
-
-    if (settingsChanged) {
-      lines.push(
-        `uci set adblock-fast.${settingsKey}.enabled='${settings.enabled ? '1' : '0'}'`,
-        `uci set adblock-fast.${settingsKey}.force_dns='${settings.forceDns}'`,
-      );
-    }
-
-    for (const list of changed) {
-      lines.push(
-        `uci set adblock-fast.${list.key}.enabled='${list.enabled ? '1' : '0'}'`,
-      );
-    }
-
-    for (const list of added) {
-      lines.push(
-        `uci add adblock-fast list # =${list.name || list.url}`,
-        `uci set adblock-fast.@list[-1].enabled='${list.enabled ? '1' : '0'}'`,
-      );
-    }
-
-    for (const list of removed) {
-      lines.push(`uci del adblock-fast.${list.key}`);
-    }
-
-    markDemoChange(ADBLOCK_CONFIG, lines);
-
-    // Without a real UCI backend, keys are only local identity.
-    adblockLists.val = adblockLists.val.map((list, index) => ({
-      ...list,
-      key: list.key || `local_${index}`,
-    }));
-
-    if (adblockStatus.val) {
-      adblockStatus.val = {
-        ...adblockStatus.val,
-        enabled: settings.enabled,
-        running: settings.enabled,
-        dns: settings.dns,
-        forceDnsActive: settings.forceDns === '1',
-      };
-    }
-
-    captureAdblockBaseline();
-    return true;
-  }
-
-  if (settingsChanged) {
-    await call('uci', 'set', {
-      config: ADBLOCK_CONFIG,
-      section: settingsKey,
-      values: {
-        enabled: settings.enabled ? '1' : '0',
-        dns: settings.dns,
-        force_dns: settings.forceDns,
-        verbosity: settings.verbosity,
-        ...(settings.led ? { led: settings.led } : {}),
-      },
-    });
-  }
-
-  if (allowedChanged || blockedChanged) {
-    await call('uci', 'set', {
-      config: ADBLOCK_CONFIG,
-      section: settingsKey,
-      values: {
-        allowed_domain: adblockAllowed.val,
-        blocked_domain: adblockBlocked.val,
-      },
-    });
-  }
-
-  for (const list of removed) {
-    await call('uci', 'delete', {
-      config: ADBLOCK_CONFIG,
-      section: list.key,
-    });
-  }
-
-  for (const list of changed) {
-    await call('uci', 'set', {
-      config: ADBLOCK_CONFIG,
-      section: list.key,
-      values: {
-        enabled: list.enabled ? '1' : '0',
-        action: list.action,
-        name: list.name,
-        url: list.url,
-      },
-    });
-  }
-
-  for (const list of added) {
-    const created = await call('uci', 'add', {
-      config: ADBLOCK_CONFIG,
-      type: 'file_url',
-      values: {
-        enabled: list.enabled ? '1' : '0',
-        action: list.action,
-        name: list.name,
-        url: list.url,
-      },
-    });
-
-    const key = created?.section;
-    if (key) {
-      adblockLists.val = adblockLists.val.map((item) =>
-        item === list ? { ...item, key } : item,
-      );
-    }
-  }
-
-  await refreshChanges();
-  captureAdblockBaseline();
-  return true;
-}
-
-/**
- * @param {'start' | 'stop' | 'restart' | 'reload' | 'dl' | 'pause' | 'enable' | 'disable'} action
- * @returns {Promise<void>}
- */
-export async function runAdblockAction(action) {
-  if (demoMode) {
-    await new Promise((resolve) => setTimeout(resolve, 450));
-
-    if (adblockStatus.val) {
-      const status = adblockStatus.val;
-
-      if (action === 'stop' || action === 'pause') {
-        adblockStatus.val = { ...status, running: false, state: 'statusStopped' };
-      } else if (
-        action === 'start' ||
-        action === 'reload' ||
-        action === 'restart' ||
-        action === 'dl'
-      ) {
-        adblockStatus.val = {
-          ...status,
-          running: true,
-          state: 'statusSuccess',
-          entries:
-            action === 'dl'
-              ? 100000 + Math.floor(Math.random() * 400000)
-              : status.entries,
-        };
-      } else if (action === 'enable' || action === 'disable') {
-        adblockStatus.val = { ...status, enabled: action === 'enable' };
-        adblockSettings.val = {
-          ...adblockSettings.val,
-          enabled: action === 'enable',
-        };
-        markDemoChange(ADBLOCK_CONFIG);
-      }
-    }
-
-    return;
-  }
-
-  if (action === 'enable' || action === 'disable') {
-    await call('luci.adblock-fast', 'setInitAction', {
-      name: ADBLOCK_SERVICE,
-      action,
-    });
-    await call('uci', 'set', {
-      config: ADBLOCK_CONFIG,
-      section: settingsKey,
-      values: { enabled: action === 'enable' ? '1' : '0' },
-    });
-    adblockSettings.val = {
-      ...adblockSettings.val,
-      enabled: action === 'enable',
-    };
-    adblockPlatform.val = { ...adblockPlatform.val };
-    captureAdblockBaseline();
-    await refreshChanges();
-    return;
-  }
-
-  await call('luci.adblock-fast', 'setInitAction', {
-    name: ADBLOCK_SERVICE,
-    action,
-  });
-
-  await new Promise((resolve) => setTimeout(resolve, 1200));
-  await refreshAdblockStatus();
-}
-
-/** @returns {boolean} */
-export function adblockHasChanges() {
-  return baseline ? freeze() !== JSON.stringify(baseline) : false;
 }

@@ -89,40 +89,6 @@ export async function login(username, password) {
 }
 
 /**
- * Verify a username/password pair without touching the current browser session.
- *
- * @param {string} username
- * @param {string} password
- * @returns {Promise<boolean>}
- */
-export async function verifyPassword(username, password) {
-  if (demoMode) return Boolean(password);
-
-  try {
-    const response = await fetch('/cgi-bin/luci/', {
-      method: 'POST',
-      credentials: 'omit',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        luci_username: username,
-        luci_password: password,
-      }),
-      // The login endpoint redirects after a successful auth. Following that
-      // redirect without cookies would send an unauthenticated request and
-      // look like a wrong password, so inspect the first response instead.
-      redirect: 'manual',
-    });
-
-    const loginRequired = response.headers.get('X-LuCI-Login-Required') === 'yes';
-    if (response.status === 403 || loginRequired) return false;
-
-    return response.ok || response.status === 301 || response.status === 302 || response.status === 303 || response.status === 307 || response.status === 308;
-  } catch {
-    return false;
-  }
-}
-
-/**
  * @returns {Promise<void>}
  */
 export async function logout() {

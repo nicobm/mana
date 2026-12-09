@@ -1,30 +1,85 @@
 // @ts-check
 
 import van from '../vendor/van.js';
-import { markDemoChange, refreshChanges } from './changes.js';
 import { demoMode } from './demo.js';
 import { call } from './rpc.js';
 
-/** @type {import('../vendor/van.js').State<Record<string, string>>} */
+const DEMO_STORAGE_KEY = 'mana-demo-aliases';
+
+/**
+ * Display aliases keyed by MAC address. They are stored in /etc/config/mana so
+ * they survive reloads and other browsers. This is the only router write mana
+ * performs besides the login form.
+ *
+ * @type {import('../vendor/van.js').State<Record<string, string>>}
+ */
 export const aliases = van.state({});
 
 /** @type {Map<string, string>} */
 const sections = new Map();
-/** @type {Record<string, string>} */
-let demoPersisted = {};
 
 /**
- * @param {string} clientId
+ * @returns {Record<string, string>}
+ */
+function readDemoAliases() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(DEMO_STORAGE_KEY) ?? '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+
+    /** @type {Record<string, string>} */
+    const next = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value === 'string' && value) next[key] = value;
+    }
+    return next;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * @param {Record<string, string>} value
+ * @returns {void}
+ */
+function writeDemoAliases(value) {
+  try {
+    localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(value));
+  } catch {
+    // The alias still applies for this session.
+  }
+}
+
+/**
+ * @param {string} id
  * @returns {string}
  */
-function sectionName(clientId) {
-  return `client_${clientId.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')}`;
+function sectionName(id) {
+  return `client_${id.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')}`;
+}
+
+/**
+ * Commit only the alias config. If the session cannot call uci.commit, fall
+ * back to LuCI's apply+confirm flow.
+ *
+ * @returns {Promise<void>}
+ */
+async function commitAliases() {
+  try {
+    await call('uci', 'commit', { config: 'mana' });
+    return;
+  } catch {
+    // Some builds only expose apply/confirm to the browser session.
+  }
+
+  await call('uci', 'apply', { timeout: 10, rollback: true });
+  await new Promise((resolve) => setTimeout(resolve, 900));
+  await call('uci', 'confirm');
 }
 
 /** @returns {Promise<void>} */
 export async function loadAliases() {
   if (demoMode) {
-    aliases.val = { ...demoPersisted };
+    aliases.val = readDemoAliases();
     return;
   }
 
@@ -53,64 +108,49 @@ export async function loadAliases() {
 }
 
 /**
- * Stage an alias. It is not committed until the global Apply runs.
- *
- * @param {string} clientId
+ * @param {string} id
  * @param {string} alias
  * @returns {Promise<void>}
  */
-export async function stageAlias(clientId, alias) {
-  const next = { ...aliases.val };
-
-  if (alias) next[clientId] = alias;
-  else delete next[clientId];
-
-  aliases.val = next;
+export async function saveAlias(id, alias) {
+  const value = alias.trim().slice(0, 64);
 
   if (demoMode) {
-    markDemoChange('mana', [
-      alias
-        ? `uci set mana.${clientId}.alias='${alias}'`
-        : `uci del mana.${clientId}.alias`,
-    ]);
+    const next = { ...aliases.val };
+    if (value) next[id] = value;
+    else delete next[id];
+
+    aliases.val = next;
+    writeDemoAliases(next);
     return;
   }
 
-  const section = sections.get(clientId);
+  const section = sections.get(id);
 
-  if (alias) {
-    if (section) {
-      await call('uci', 'set', { config: 'mana', section, values: { alias } });
-    } else {
-      const name = sectionName(clientId);
-      const created = await call('uci', 'add', {
-        config: 'mana',
-        type: 'client',
-        name,
-        values: { id: clientId, alias },
-      });
+  if (section) {
+    await call('uci', 'set', {
+      config: 'mana',
+      section,
+      values: { alias: value },
+    });
+  } else if (value) {
+    const name = sectionName(id);
+    const created = await call('uci', 'add', {
+      config: 'mana',
+      type: 'client',
+      name,
+      values: { id, alias: value },
+    });
 
-      sections.set(clientId, created?.section ?? name);
-    }
-  } else if (section) {
-    await call('uci', 'set', { config: 'mana', section, values: { alias: '' } });
+    sections.set(id, created?.section ?? name);
+  } else {
+    return;
   }
 
-  await refreshChanges();
-}
+  await commitAliases();
 
-/**
- * Reload aliases after apply or discard so the table reflects persisted UCI.
- *
- * @returns {void}
- */
-export function initAliases() {
-  document.addEventListener('mana:changes-applied', () => {
-    if (demoMode) demoPersisted = { ...aliases.val };
-    void loadAliases();
-  });
-
-  document.addEventListener('mana:changes-reset', () => {
-    void loadAliases();
-  });
+  const next = { ...aliases.val };
+  if (value) next[id] = value;
+  else delete next[id];
+  aliases.val = next;
 }

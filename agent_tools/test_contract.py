@@ -135,6 +135,14 @@ class I18nTests(unittest.TestCase):
             "chrony.server",
             "chrony.pool",
             "chrony.peer",
+            "log.severity.emerg",
+            "log.severity.alert",
+            "log.severity.crit",
+            "log.severity.err",
+            "log.severity.warn",
+            "log.severity.notice",
+            "log.severity.info",
+            "log.severity.debug",
         ):
             with self.subTest(key=key):
                 self.assertEqual(source.count(f"'{key}':"), 2)
@@ -179,7 +187,6 @@ class LuCIParityTests(unittest.TestCase):
             "lookup_host",
             "domain",
             "username",
-            "password",
             "use_https",
             "use_ipv6",
             "ip_source",
@@ -189,11 +196,6 @@ class LuCIParityTests(unittest.TestCase):
             "check_unit",
             "force_interval",
             "force_unit",
-            "retry_max_count",
-            "retry_interval",
-            "retry_unit",
-            "use_logfile",
-            "use_syslog",
         ]
         self.assert_options(luci, names, "luci ddns")
         self.assert_options(ours, names, "mana ddns")
@@ -216,39 +218,12 @@ class LuCIParityTests(unittest.TestCase):
         self.assert_options(luci, names, "luci doh")
         self.assert_options(ours, names, "mana doh")
 
-    def test_adblock_redownload_uses_dl(self) -> None:
-        luci = self.luci(
-            "applications/luci-app-adblock-fast/htdocs/luci-static/resources/"
-            "adblock-fast/status.js"
-        )
-        route = read(ROOT / "src" / "routes" / "adblock.js")
-        lib = read(ROOT / "src" / "lib" / "adblock.js")
-
-        self.assertIn('"dl"', luci)
-        self.assertIn("'dl'", route)
-        self.assertIn("'dl'", lib)
-
-    def test_doh_service_actions(self) -> None:
-        luci = self.luci(
-            "applications/luci-app-https-dns-proxy/htdocs/luci-static/resources/"
-            "https-dns-proxy/status.js"
-        )
-        ours = read(ROOT / "src" / "lib" / "doh.js")
-
-        for action in ('"start"', '"restart"', '"stop"', '"enable"', '"disable"'):
-            self.assertIn(action, luci)
-        self.assertIn("'start'", ours)
-        self.assertIn("'restart'", ours)
-        self.assertIn("'stop'", ours)
-        self.assertIn("'enable'", ours)
-        self.assertIn("'disable'", ours)
-
     def test_chrony_options(self) -> None:
         luci = self.luci(
             "applications/luci-app-chrony/htdocs/luci-static/resources/view/chrony.js"
         )
         ours = read(ROOT / "src" / "lib" / "chrony.js")
-        names = ["hostname", "disabled", "iburst", "nts", "prefer", "systemcerts", "rtccheck"]
+        names = ["hostname", "disabled", "iburst", "nts", "prefer"]
         self.assert_options(luci, names, "luci chrony")
         self.assert_options(ours, names, "mana chrony")
 
@@ -263,7 +238,6 @@ class LuCIParityTests(unittest.TestCase):
             "private_key",
             "preshared_key",
             "allowed_ips",
-            "route_allowed_ips",
             "endpoint_host",
             "endpoint_port",
             "persistent_keepalive",
@@ -292,28 +266,6 @@ class LuCIParityTests(unittest.TestCase):
             with self.subTest(option=name):
                 self.assertIn(name, ours)
 
-    def test_password_uses_luci_setpassword(self) -> None:
-        luci = self.luci(
-            "modules/luci-mod-system/htdocs/luci-static/resources/view/system/"
-            "password.js"
-        )
-        ours = read(ROOT / "src" / "routes" / "admin.js")
-        for name in ("setPassword", "oldpassword", "rpcd"):
-            with self.subTest(option=name):
-                self.assertIn(name, luci)
-                self.assertIn(name, ours)
-
-    def test_flash_reset_uses_firstboot(self) -> None:
-        luci = self.luci(
-            "modules/luci-mod-system/htdocs/luci-static/resources/view/system/"
-            "flash.js"
-        )
-        ours = read(ROOT / "src" / "routes" / "flash.js")
-        for token in ("/sbin/firstboot", "'-r'", "'-y'"):
-            with self.subTest(token=token):
-                self.assertIn(token, luci)
-                self.assertIn(token, ours)
-
     def test_chrony_system_ntp_uses_sysntpd(self) -> None:
         luci = self.luci(
             "modules/luci-mod-system/htdocs/luci-static/resources/view/system/"
@@ -328,22 +280,78 @@ class LuCIParityTests(unittest.TestCase):
         self.assertIn("system", ours)
         self.assertIn("ntp", ours)
 
-    def test_ttyd_uses_enable_not_enabled(self) -> None:
-        luci = self.luci(
-            "applications/luci-app-ttyd/htdocs/luci-static/resources/view/ttyd/config.js"
-        )
-        ours = read(ROOT / "src" / "lib" / "services.js")
-        ttyd = extract_function(ours, "saveTtyd")
 
-        self.assertIn("enable", luci)
-        self.assertIn("port", luci)
-        self.assertIn("interface", luci)
-        self.assertIn("command", luci)
+class ReadOnlyTests(unittest.TestCase):
+    """mana is an observability panel: it must never write to the router."""
 
-        self.assertRegex(ttyd, r"enable:\s*values\.enabled")
-        self.assertNotRegex(ttyd, r"(?<!en)abled:\s*values\.enabled")
-        self.assertNotIn("password:", ttyd)
-        self.assertNotIn("tls:", ttyd)
+    def test_no_mutating_rpc_calls(self) -> None:
+        forbidden = [
+            r"call\(\s*'uci'\s*,\s*'(set|add|delete|apply|commit|rename|reorder|list-add|list-del)'",
+            r"call\(\s*'rc'\s*,\s*'init'",
+            r"call\(\s*'system'\s*,\s*'reboot'",
+            r"call\(\s*'luci'\s*,\s*'setPassword'",
+            r"call\(\s*'file'\s*,\s*'(exec|write)'",
+            r"setInitAction",
+            r"firstboot",
+            r"installService|uninstallService",
+            r"\bttyd\b",
+        ]
+
+        for path in ACTIVE_JS:
+            if path.name in ("i18n.js", "aliases.js"):
+                continue
+            source = read(path)
+            for pattern in forbidden:
+                with self.subTest(path=str(path.relative_to(ROOT)), pattern=pattern):
+                    self.assertIsNone(
+                        re.search(pattern, source),
+                        f"mutating code found in {path.relative_to(ROOT)}",
+                    )
+
+    def test_alias_writes_are_limited_to_mana_config(self) -> None:
+        source = read(ROOT / "src" / "lib" / "aliases.js")
+        methods = set(re.findall(r"call\('uci',\s*'([^']+)'", source))
+
+        self.assertTrue(methods)
+        self.assertLessEqual(methods, {"get", "set", "add", "commit", "apply", "confirm"})
+        self.assertIn("config: 'mana'", source)
+        self.assertIn("id", source)
+        self.assertIn("alias", source)
+        self.assertNotIn("config: 'network'", source)
+        self.assertNotIn("config: 'firewall'", source)
+        self.assertNotIn("config: 'dhcp'", source)
+
+    def test_no_terminal_firmware_or_password_routes(self) -> None:
+        removed = ["admin.js", "flash.js", "reboot.js", "ssh.js"]
+        for name in removed:
+            with self.subTest(route=name):
+                self.assertFalse((ROOT / "src" / "routes" / name).exists())
+
+        app = read(ROOT / "src" / "app.js")
+        for token in ("adminPage", "flashPage", "rebootPage", "sshRoute", "SSH_SERVICE"):
+            with self.subTest(token=token):
+                self.assertNotIn(token, app)
+
+    def test_read_only_pages_exist(self) -> None:
+        routes = [
+            "dashboard.js",
+            "ddns.js",
+            "doh.js",
+            "wireguard.js",
+            "adblock.js",
+            "chrony.js",
+            "network-dns.js",
+            "firewall.js",
+            "system-log.js",
+        ]
+        for name in routes:
+            with self.subTest(route=name):
+                self.assertTrue((ROOT / "src" / "routes" / name).exists())
+
+        wireguard = read(ROOT / "src" / "routes" / "wireguard.js")
+        self.assertNotIn("wgTopology", wireguard)
+        self.assertTrue((ROOT / "src" / "components" / "chart.js").exists())
+        self.assertIn("lineChart", read(ROOT / "src" / "routes" / "dashboard.js"))
 
 
 class DemoTests(unittest.TestCase):
@@ -389,31 +397,23 @@ class DemoTests(unittest.TestCase):
                         f"demo/{demo_name} is stale; run `npm run demo:build`",
                     )
 
-    def test_demo_starts_with_no_packages_installed(self) -> None:
+    def test_demo_starts_without_mutating_capabilities(self) -> None:
         services = read(ROOT / "src" / "lib" / "services.js")
-        loader = extract_function(services, "loadInstalledPackages")
 
-        self.assertIn("if (demoMode)", loader)
-        self.assertIn("installedPackages.val = new Set();", loader)
-        self.assertNotIn("[...SERVICES, SSH_SERVICE]", loader)
-        self.assertIn(
-            "requiredPackages: ['luci-app-chrony', 'chrony-nts']", services
-        )
-        self.assertIn(
-            "installPackages: ['luci-app-chrony', 'chrony-nts']", services
-        )
+        self.assertNotIn("installService", services)
+        self.assertNotIn("uninstallService", services)
+        self.assertNotIn("loadInstalledPackages", services)
+        self.assertNotIn("uci', 'set'", services)
 
-        # Production must only install packages after an explicit user action.
-        callers = []
-        for path in (ROOT / "src").rglob("*.js"):
-            if path.name != "services.js" and "installService(" in read(path):
-                callers.append(path.name)
-        self.assertEqual(sorted(set(callers)), ["service-page.js"])
+        for name in ("admin.js", "flash.js", "reboot.js", "ssh.js"):
+            with self.subTest(route=name):
+                self.assertFalse((ROOT / "demo" / "routes" / name).exists())
 
-        header = read(ROOT / "src" / "components" / "service-page.js")
-        self.assertIn("async function remove()", header)
-        self.assertIn("await uninstallService(service)", header)
-        self.assertIn("installService(service)", header)
+        for name in ("dashboard.js", "doh.js", "wireguard.js", "adblock.js", "chrony.js", "system-log.js"):
+            with self.subTest(route=name):
+                self.assertTrue((ROOT / "demo" / "routes" / name).exists())
+
+        self.assertFalse((ROOT / "demo" / "components" / "wg-topology.js").exists())
 
     def test_demo_forces_demo_mode(self) -> None:
         index = read(ROOT / "demo" / "index.html")

@@ -39,11 +39,11 @@ Conclusion: the router matches the documented contract for an absent session.
 - login: form POST to `/cgi-bin/luci/`;
 - logout: `GET /cgi-bin/luci/admin/logout`;
 - translation catalog: `GET /cgi-bin/luci/admin/translations/<lang>`;
-- apply with rollback: `POST /cgi-bin/luci/admin/uci/apply_rollback` returns a
-  token;
-- confirm: `POST /cgi-bin/luci/admin/uci/confirm` with the token;
-- discard: `POST /cgi-bin/luci/admin/uci/revert`;
-- UCI changes: ubus `uci.changes`.
+- apply with rollback: `POST /cgi-bin/luci/admin/uci/apply_rollback` (not used by
+  mana, which is read-only);
+- confirm: `POST /cgi-bin/luci/admin/uci/confirm` (not used by mana);
+- discard: `POST /cgi-bin/luci/admin/uci/revert` (not used by mana);
+- UCI changes: ubus `uci.changes` (not used by mana).
 
 ## Findings and notes
 

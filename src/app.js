@@ -1,33 +1,23 @@
 import van from './vendor/van.js';
 import { loginView } from './components/login.js';
-import { servicePage, placeholderPage } from './components/service-page.js';
+import { placeholderPage } from './components/service-page.js';
 import { shell } from './components/shell.js';
 import { splash } from './components/splash.js';
 import { getSession, login, logout } from './lib/auth.js';
-import { initAliases } from './lib/aliases.js';
-import { refreshChanges, resetChanges } from './lib/changes.js';
 import { initI18n, lang, t } from './lib/i18n.js';
+import { refreshMs } from './lib/refresh.js';
 import { initRouter, route } from './lib/router.js';
-import {
-  SERVICES,
-  SSH_SERVICE,
-  ensurePackagesFresh,
-  loadInstalledPackages,
-} from './lib/services.js';
 import { loadBoard, loadFeatures, resetSystem } from './lib/system.js';
 import { initTheme } from './lib/theme.js';
 import { dashboard } from './routes/dashboard.js';
-import { adminPage } from './routes/admin.js';
-import { flashPage } from './routes/flash.js';
-import { rebootPage } from './routes/reboot.js';
 import { dnsPage } from './routes/network-dns.js';
 import { firewallPage } from './routes/firewall.js';
 import { adblockRoute } from './routes/adblock.js';
 import { chronyRoute } from './routes/chrony.js';
 import { ddnsRoute } from './routes/ddns.js';
 import { dohRoute } from './routes/doh.js';
+import { systemLogPage } from './routes/system-log.js';
 import { wireguardRoute } from './routes/wireguard.js';
-import { sshRoute } from './routes/ssh.js';
 
 const { div } = van.tags;
 
@@ -40,59 +30,24 @@ const booting = van.state(true);
  */
 function renderRoute() {
   if (route.val === '/') return dashboard();
+  if (route.val === '/logs') return systemLogPage();
   if (route.val === '/network') return dnsPage();
   if (route.val === '/network/dns') return dnsPage();
   if (route.val === '/network/firewall') return firewallPage();
-  if (route.val === '/admin') return adminPage();
-  if (route.val === '/flash') return flashPage();
-  if (route.val === '/reboot') return rebootPage();
-  if (route.val === '/adblock') {
-    void ensurePackagesFresh();
-    return adblockRoute();
-  }
-  if (route.val === '/chrony') {
-    void ensurePackagesFresh();
-    return chronyRoute();
-  }
-  if (route.val === '/ddns') {
-    void ensurePackagesFresh();
-    return ddnsRoute();
-  }
-  if (route.val === '/dns') {
-    void ensurePackagesFresh();
-    return dohRoute();
-  }
-  if (route.val === '/wireguard') {
-    void ensurePackagesFresh();
-    return wireguardRoute();
-  }
-  if (route.val === SSH_SERVICE.path) {
-    void ensurePackagesFresh();
-    return sshRoute();
-  }
+  if (route.val === '/adblock') return adblockRoute();
+  if (route.val === '/chrony') return chronyRoute();
+  if (route.val === '/ddns') return ddnsRoute();
+  if (route.val === '/dns') return dohRoute();
+  if (route.val === '/wireguard') return wireguardRoute();
 
-  const service = SERVICES.find((item) => item.path === route.val);
-
-  if (service) {
-    void ensurePackagesFresh();
-    return servicePage(service);
-  }
-
-  return div(
-    placeholderPage(t('dashboard.unknown')),
-  );
+  return div(placeholderPage(t('dashboard.unknown')));
 }
 
 /**
  * @returns {Promise<void>}
  */
 async function afterLogin() {
-  await Promise.allSettled([
-    loadBoard(),
-    loadFeatures(),
-    loadInstalledPackages(),
-    refreshChanges(),
-  ]);
+  await Promise.allSettled([loadBoard(), loadFeatures()]);
 }
 
 /**
@@ -117,27 +72,36 @@ async function handleLogout() {
   await logout();
   session.val = null;
   resetSystem();
-  resetChanges();
 }
 
 /** @returns {void} */
 function startHeartbeat() {
+  let timer = 0;
+
   const tick = () => {
     if (!document.hidden) document.dispatchEvent(new CustomEvent('mana:refresh'));
   };
 
-  window.setInterval(tick, 4000);
+  const schedule = () => {
+    if (timer) window.clearTimeout(timer);
+
+    timer = window.setTimeout(() => {
+      tick();
+      schedule();
+    }, refreshMs.val);
+  };
+
+  // Re-schedule whenever the user picks another interval.
+  van.derive(() => {
+    refreshMs.val;
+    schedule();
+  });
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) return;
-
-    tick();
-
-    const current = route.val;
-    const serviceRoute =
-      SERVICES.some((item) => item.path === current) || current === SSH_SERVICE.path;
-
-    if (serviceRoute) void ensurePackagesFresh();
+    if (!document.hidden) {
+      tick();
+      schedule();
+    }
   });
 }
 
@@ -148,7 +112,6 @@ async function boot() {
   initTheme();
   initI18n();
   initRouter();
-  initAliases();
   startHeartbeat();
 
   try {

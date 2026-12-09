@@ -1,10 +1,50 @@
 # mana
 
-A modern, minimal web UI for OpenWrt routers.
+A modern, minimal, **read-only** web panel for OpenWrt routers, with one editable
+exception: client display aliases.
 
 mana replaces the noisy parts of the LuCI interface with a smaller, faster
-panel for daily use. It talks to the same router backend (ubus/UCI), so it can
-live beside classic LuCI without changing the system.
+observability panel. It reads the router through the same LuCI ubus/UCI backend,
+never changes router configuration and never opens a terminal. The only thing
+you can edit is a client's display alias, stored by MAC in `/etc/config/mana`.
+
+> **mana is a monitoring UI, not an administration UI.**
+> Every page is read-only except clicking a client name to save a display alias.
+> Use classic LuCI or SSH when you need to modify anything else.
+
+## What read-only means
+
+| Area | mana |
+| --- | --- |
+| Read router status, interfaces, clients and traffic | **Yes** |
+| Read UCI configuration (DoH, WireGuard, DDNS, firewall, etc.) | **Yes** |
+| Show live service status, logs and WireGuard handshakes | **Yes** |
+| Save client display aliases by MAC in `/etc/config/mana` | **Yes** |
+| Change any other UCI option or apply/discard changes | **No** |
+| Start, stop, install or remove services and packages | **No** |
+| Change the router password | **No** |
+| Reboot, flash firmware or factory reset | **No** |
+| Open a web terminal or run shell commands | **No** |
+
+There is no Apply bar, no general-purpose config form and no embedded terminal.
+The only router writes are the LuCI login form POST and the client alias map.
+
+## Read-only by design
+
+Except for the client alias map, mana only calls read endpoints:
+
+- `uci.get` to read configuration;
+- `system.board`, `system.info`, `network.interface.dump`, `log.read`;
+- `luci-rpc.getDHCPLeases`, `luci.wireguard.getWgInstances`;
+- service status helpers from LuCI apps.
+
+It does **not** call `uci.set`, `uci.add`, `uci.delete`, `uci.apply`,
+`rc.init`, `system.reboot`, `file.exec`, `luci.setPassword`, the package
+manager, `firstboot` or ttyd, except in `src/lib/aliases.js` for the `mana`
+config. The contract test fails if any other mutating call appears.
+
+Password changes, firmware flashing, reboot, package installation and the web
+terminal were removed on purpose. Use classic LuCI or SSH for those operations.
 
 ## Quick start
 
@@ -61,12 +101,13 @@ exact URL (for example `mana: http://127.0.0.1:54321/`). To pin a port, run
 
 Outside the LAN, reach the router through WireGuard:
 
-1. Create a peer in **Services → WireGuard** and import its QR/config.
-2. Connect the computer to the tunnel.
-3. The `vpn` zone drops input. In **Network → Firewall → Traffic Rules**, add:
+1. Create a peer in classic LuCI under **Network → Interfaces → WireGuard**.
+2. Import its QR/config on the client.
+3. Connect the computer to the tunnel.
+4. The `vpn` zone drops input. In **Network → Firewall → Traffic Rules**, add:
    name `Allow-mana`, source `vpn`, destination `This device`, protocol `TCP`,
    port `80` (or `443` for HTTPS), action `ACCEPT`.
-4. Set `LUCI_TARGET` to the tunnel address (`http://10.8.0.1`) and restart
+5. Set `LUCI_TARGET` to the tunnel address (`http://10.8.0.1`) and restart
    `npm run dev`.
 
 Do not expose LuCI or the local mana server directly to the internet.
@@ -92,52 +133,34 @@ in the browser.
 
 ## Navigation
 
-| Section | Page | What it is for |
+| Section | Page | What it shows |
 | --- | --- | --- |
-| Status | **Overview** | Router summary, local time, topology, clients and aliases. |
-| Services | **Dynamic DNS** | Provider, lookup host, subdomain, username and token. HTTPS is always on. |
-| Services | **HTTPS-DNS-Proxy** | DoH instances, provider selection, resolver and bootstrap DNS. |
-| Services | **WireGuard** | Interface, peers, keys, client config and QR. |
-| Services | **AdBlock-Fast** | Filter lists and the Force Router DNS toggle. |
-| Services | **Chrony-NTS** | NTP sources with iburst/NTS and the system NTP (sysntpd) toggle. |
-| Network | **DNS** | dnsmasq forwards and WAN peer-DNS behaviour. |
-| Network | **Firewall** | Zones, traffic rules, forwarding and flow offloading. |
-| System | **Administration** | Change the router login password. |
-| System | **Firmware** | Select a firmware image and apply it. |
-| System | **Reboot** | Restart the router with confirmation. |
-| System | **ttyd** | Embedded web terminal with start/stop controls. |
+| Status | **Overview** | Router model, kernel, firmware, uptime, WAN address and gateway, LAN/WAN/WireGuard topology, CPU load, memory and WAN throughput charts, clients and interfaces. |
+| Status | **System Log** | Live kernel and service messages with severity labels, text search, severity filter and the same refresh control. |
+| Services | **Dynamic DNS** | Configured services, provider, public hostname, current IP, process state and last/verify/next update times. |
+| Services | **HTTPS-DNS-Proxy** | DoH instances, resolvers, bootstrap DNS, listen addresses/ports, force-DNS state and canary domains. |
+| Services | **WireGuard** | Interface address, listen port, public key, peer table with handshake and transfer counters, and existing client configs/QR codes. |
+| Services | **AdBlock-Fast** | Service state, blocked-domain count, filter lists with sizes and the allowed/blocked domain lists. |
+| Services | **Chrony-NTS** | Time-sync status, sysntpd state, NTP sources and their iburst/NTS/prefer flags. |
+| Network | **DNS** | dnsmasq forwards and the WAN peer-DNS setting. |
+| Network | **Firewall** | Zones, forwarding, traffic rules and flow-offloading state. |
 
-## Clients and aliases (Overview)
+## Client aliases
 
-The **Clients** table lists wired and WireGuard clients.
-
-- Click a client name to edit its alias.
-- Type the new name and press **Enter**. The change is staged, not saved yet.
-- Press **Apply** in the bottom bar to persist it.
-- **Discard** reverts the staged alias.
-
-Aliases are stored in `/etc/config/mana`; they are display names only. They do
-not change DHCP hostnames or DNS.
-
-## Change and apply model
-
-mana follows LuCI's safe apply model:
-
-1. Editing a page only **stages** changes.
-2. A bar at the bottom shows how many changes are pending.
-3. The **Changes** button in the top bar shows the exact `uci` commands that
-   will run, grouped by `/etc/config/*`.
-4. **Apply** saves all staged changes and confirms them with LuCI's rollback
-   protection. If confirmation fails, the router rolls back.
-5. **Discard** reverts everything that was staged.
-
-Changes are never committed one by one. Check the bar before leaving a page.
+On **Overview → Clients**, click a client name to turn it into an input. Type
+the alias and press **Enter**; **Escape** cancels. The alias is stored by MAC
+address in `/etc/config/mana`, so it is remembered the next time you open mana.
+This is the only editable value in the app.
 
 ## Live data
 
-Overview, service status and DDNS status refresh every 4 seconds while the tab
-is visible. Forms pause the refresh while you are editing, so your draft is not
-overwritten.
+Overview, System Log, service status and DDNS status refresh at the interval
+selected in the page header. The minimum is **1 second**, the default is 10
+seconds, and the choice is remembered in the browser. The Overview keeps the
+last 30 samples for its CPU, memory and WAN throughput charts.
+
+WireGuard has the same refresh control. System Log keeps automatic refresh off
+by default; use its **Enable real-time** button to follow the same interval.
 
 ## Language, theme and session
 
@@ -147,28 +170,19 @@ overwritten.
   the operating system.
 - The logout button ends the session and returns to the login screen.
 
-## Install and remove services
-
-When a service package is missing, its page names the package and shows a large
-**Install** button. Installing uses the OpenWrt package manager and streams a
-log at the bottom of the screen.
-
-Once installed, the service header shows **Start**, **Stop**, **Restart** and
-**Uninstall package**. Uninstall asks for confirmation in a dialog.
-
 ## Oops
 
-- **A page says the package is not installed**: install it from that page.
-- **Apply failed**: the router rolled back and nothing was committed. Read the
-  message in the bar and try again.
+- **A page is empty**: the service may not be installed or configured. Install
+  and configure it in classic LuCI; mana only reads what is already there.
 - **The router is unreachable**: confirm you are on the same network or
   connected through WireGuard, then reload mana.
+- **A value is missing**: mana shows `—` instead of inventing data.
 
 ## More documentation
 
 - [Development, tests, deployment and demo](docs/development.md)
 - [Security and provenance](docs/security.md)
-- [LuCI/ER605 feature matrix](docs/luci-feature-matrix.md)
+- [Read-only feature matrix](docs/luci-feature-matrix.md)
 
 ## License
 

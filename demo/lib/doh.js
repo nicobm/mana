@@ -1,7 +1,6 @@
 // @ts-check
 
 import van from '../vendor/van.js';
-import { markDemoChange, refreshChanges } from './changes.js';
 import { demoMode } from './demo.js';
 import { call } from './rpc.js';
 
@@ -37,9 +36,6 @@ export const dohStatus = van.state(null);
 /** @type {import('../vendor/van.js').State<any[]>} */
 export const dohProviders = van.state([]);
 
-/** @type {{settings: DohSettings, instances: DohInstance[]} | null} */
-let baseline = null;
-
 /**
  * @param {unknown} value
  * @returns {boolean}
@@ -58,14 +54,6 @@ function text(value) {
   return value == null ? '' : String(value);
 }
 
-/** @returns {void} */
-export function captureDohBaseline() {
-  baseline = {
-    settings: { ...dohSettings.val },
-    instances: dohInstances.val.map((instance) => ({ ...instance })),
-  };
-}
-
 /** @returns {Promise<void>} */
 export async function refreshDohStatus() {
   if (demoMode) return;
@@ -76,58 +64,49 @@ export async function refreshDohStatus() {
     });
     dohStatus.val = reply?.[DOH_CONFIG] ?? null;
   } catch {
-    // Keep the editable instances usable if status is unavailable.
+    // Status is optional; the configured instances are still useful.
   }
 }
 
 /**
- * @param {'start' | 'restart' | 'stop' | 'enable' | 'disable'} action
- * @returns {Promise<void>}
+ * Human name for a resolver, based on the provider catalogue exposed by LuCI.
+ *
+ * @param {string} resolver
+ * @returns {string}
  */
-export async function runDohAction(action) {
-  if (demoMode) {
-    await new Promise((resolve) => setTimeout(resolve, 450));
-    const current = dohStatus.val ?? {
-      enabled: true,
-      running: true,
-      version: '2.1.0',
-      force_dns_active: true,
-      force_dns_ports: [53, 853],
-    };
+export function dohProviderName(resolver) {
+  for (const provider of dohProviders.val) {
+    const template = String(provider.template ?? '');
+    const parts = template.split('{option}');
 
-    if (action === 'stop') {
-      dohStatus.val = { ...current, running: false };
-    } else if (action === 'start' || action === 'restart') {
-      dohStatus.val = { ...current, running: true };
-    } else {
-      dohStatus.val = { ...current, enabled: action === 'enable' };
+    if (parts.length === 1) {
+      if (resolver === template) return String(provider.title ?? template);
+      continue;
     }
 
-    return;
+    const expression = new RegExp(
+      `^${parts[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(.*)${parts[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`,
+    );
+    const match = resolver.match(expression);
+    if (match) return String(provider.title ?? template);
   }
 
-  await call('luci.https-dns-proxy', 'setInitAction', {
-    name: DOH_CONFIG,
-    action,
-  });
-  await new Promise((resolve) => setTimeout(resolve, 900));
-  await refreshDohStatus();
+  return '';
 }
 
 /** @returns {Promise<void>} */
 export async function loadDoh() {
-  if (dohLoaded.val) return;
+  if (dohLoaded.val) {
+    await refreshDohStatus();
+    return;
+  }
 
   dohError.val = '';
 
   try {
     if (demoMode) {
-      dohSettings.val = {
-        forceDns: true,
-        canaryIcloud: true,
-        canaryMozilla: true,
-      };
-      dohProviders.val = [
+      const suffix = Math.random().toString(16).slice(2, 8);
+      const providers = [
         {
           title: 'Example DNS',
           template: 'https://dns.example.net/dns-query',
@@ -150,32 +129,38 @@ export async function loadDoh() {
           },
         },
       ];
-      dohStatus.val = {
-        enabled: true,
-        running: true,
-        version: '2.1.0',
-        force_dns_active: true,
-        force_dns_ports: [53, 853],
-      };
-      dohInstances.val = [
+      const resolvers = [
         {
-          key: 'cfg0',
-          resolver: 'https://cloudflare-dns.com/dns-query',
-          bootstrap:
-            '192.0.2.53,192.0.2.54,2001:db8::53,2001:db8::54',
-          listenAddr: '127.0.0.1',
-          listenPort: '5053',
+          resolver: 'https://dns.example.net/dns-query',
+          bootstrap: `192.0.2.${10 + Math.floor(Math.random() * 40)},2001:db8::${10 + Math.floor(Math.random() * 40)}`,
         },
         {
-          key: 'cfg1',
-          resolver: 'https://dns.google/dns-query',
-          bootstrap:
-            '198.51.100.8,198.51.100.9,2001:db8::8,2001:db8::9',
-          listenAddr: '127.0.0.1',
-          listenPort: '5054',
+          resolver: 'https://doh.example.org/dns-query',
+          bootstrap: `198.51.100.${10 + Math.floor(Math.random() * 40)},2001:db8::${60 + Math.floor(Math.random() * 40)}`,
         },
       ];
-      captureDohBaseline();
+      const count = 1 + Math.floor(Math.random() * 2);
+
+      dohProviders.val = providers;
+      dohSettings.val = {
+        forceDns: Math.random() > 0.25,
+        canaryIcloud: Math.random() > 0.5,
+        canaryMozilla: Math.random() > 0.5,
+      };
+      dohInstances.val = resolvers.slice(0, count).map((entry, index) => ({
+        key: `demo_${suffix}_${index}`,
+        resolver: entry.resolver,
+        bootstrap: entry.bootstrap,
+        listenAddr: '127.0.0.1',
+        listenPort: String(5053 + index),
+      }));
+      dohStatus.val = {
+        enabled: true,
+        running: Math.random() > 0.15,
+        version: `2.1.${Math.floor(Math.random() * 5)}`,
+        force_dns_active: Math.random() > 0.3,
+        force_dns_ports: [53, 853],
+      };
       dohLoaded.val = true;
       return;
     }
@@ -217,165 +202,9 @@ export async function loadDoh() {
       dohProviders.val = [];
     }
 
-    captureDohBaseline();
     dohLoaded.val = true;
     await refreshDohStatus();
   } catch (error) {
     dohError.val = error instanceof Error ? error.message : String(error);
   }
-}
-
-/**
- * @param {DohInstance} left
- * @param {DohInstance} right
- * @returns {boolean}
- */
-function sameInstance(left, right) {
-  return (
-    left.resolver === right.resolver &&
-    left.bootstrap === right.bootstrap &&
-    left.listenAddr === right.listenAddr &&
-    left.listenPort === right.listenPort
-  );
-}
-
-/**
- * @param {DohInstance} instance
- * @returns {Record<string, string>}
- */
-function instanceValues(instance) {
-  return {
-    resolver_url: instance.resolver.trim(),
-    ...(instance.bootstrap.trim() ? { bootstrap_dns: instance.bootstrap.trim() } : {}),
-    ...(instance.listenAddr.trim() ? { listen_addr: instance.listenAddr.trim() } : {}),
-    ...(instance.listenPort.trim() ? { listen_port: instance.listenPort.trim() } : {}),
-  };
-}
-
-/**
- * @returns {Promise<boolean>}
- */
-export async function saveDoh() {
-  if (!baseline) return false;
-
-  const settingsChanged =
-    dohSettings.val.forceDns !== baseline.settings.forceDns ||
-    dohSettings.val.canaryIcloud !== baseline.settings.canaryIcloud ||
-    dohSettings.val.canaryMozilla !== baseline.settings.canaryMozilla;
-
-  const previousByKey = new Map(
-    baseline.instances.map((instance) => [instance.key, instance]),
-  );
-  const currentByKey = new Map(
-    dohInstances.val.map((instance) => [instance.key, instance]),
-  );
-  const added = dohInstances.val.filter((instance) => !instance.key);
-  const removed = baseline.instances.filter(
-    (instance) => !currentByKey.has(instance.key),
-  );
-  const changed = dohInstances.val.filter((instance) => {
-    if (!instance.key) return false;
-    const old = previousByKey.get(instance.key);
-    return old ? !sameInstance(old, instance) : false;
-  });
-
-  if (!settingsChanged && !added.length && !removed.length && !changed.length) {
-    return false;
-  }
-
-  if (demoMode) {
-    await new Promise((resolve) => setTimeout(resolve, 350));
-
-    const lines = [];
-    /** @param {string} prefix @param {any} instance */
-    const instanceLines = (prefix, instance) => [
-      `uci set ${prefix}.resolver_url='${instance.resolver}'`,
-      `uci set ${prefix}.bootstrap_dns='${instance.bootstrap}'`,
-      `uci set ${prefix}.listen_addr='${instance.listenAddr}'`,
-      `uci set ${prefix}.listen_port='${instance.listenPort}'`,
-    ];
-
-    if (settingsChanged) {
-      lines.push(
-        `uci set https-dns-proxy.config.force_dns='${dohSettings.val.forceDns ? '1' : '0'}'`,
-        `uci set https-dns-proxy.config.canary_domains_icloud='${dohSettings.val.canaryIcloud ? '1' : '0'}'`,
-        `uci set https-dns-proxy.config.canary_domains_mozilla='${dohSettings.val.canaryMozilla ? '1' : '0'}'`,
-      );
-    }
-
-    for (const instance of removed) {
-      lines.push(`uci del https-dns-proxy.${instance.key}`);
-    }
-
-    for (const instance of changed) {
-      lines.push(...instanceLines(`https-dns-proxy.${instance.key}`, instance));
-    }
-
-    for (const instance of added) {
-      lines.push(
-        `uci add https-dns-proxy https-dns-proxy # =${instance.resolver}`,
-        ...instanceLines('https-dns-proxy.@https-dns-proxy[-1]', instance),
-      );
-    }
-
-    markDemoChange(DOH_CONFIG, lines);
-    dohInstances.val = dohInstances.val.map((instance, index) => ({
-      ...instance,
-      key: instance.key || `local_${index}`,
-    }));
-    captureDohBaseline();
-    return true;
-  }
-
-  if (settingsChanged) {
-    await call('uci', 'set', {
-      config: DOH_CONFIG,
-      section: 'config',
-      values: {
-        force_dns: dohSettings.val.forceDns ? '1' : '0',
-        canary_domains_icloud: dohSettings.val.canaryIcloud ? '1' : '0',
-        canary_domains_mozilla: dohSettings.val.canaryMozilla ? '1' : '0',
-      },
-    });
-  }
-
-  for (const instance of removed) {
-    await call('uci', 'delete', { config: DOH_CONFIG, section: instance.key });
-  }
-
-  for (const instance of changed) {
-    await call('uci', 'set', {
-      config: DOH_CONFIG,
-      section: instance.key,
-      values: instanceValues(instance),
-    });
-  }
-
-  for (const instance of added) {
-    const created = await call('uci', 'add', {
-      config: DOH_CONFIG,
-      type: 'https-dns-proxy',
-      values: instanceValues(instance),
-    });
-    const key = created?.section;
-    if (key) {
-      dohInstances.val = dohInstances.val.map((item) =>
-        item === instance ? { ...item, key } : item,
-      );
-    }
-  }
-
-  await refreshChanges();
-  captureDohBaseline();
-  return true;
-}
-
-/** @returns {boolean} */
-export function dohHasChanges() {
-  if (!baseline) return false;
-
-  return (
-    JSON.stringify(dohSettings.val) !== JSON.stringify(baseline.settings) ||
-    JSON.stringify(dohInstances.val) !== JSON.stringify(baseline.instances)
-  );
 }

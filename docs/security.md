@@ -27,9 +27,10 @@ against your router before exposing it.
 
 - The app talks only to same-origin LuCI endpoints:
   - `/cgi-bin/luci/` (login form)
-  - `/cgi-bin/luci/admin/ubus` (JSON-RPC)
-  - `/cgi-bin/luci/admin/uci/*` (apply/confirm/revert)
+  - `/cgi-bin/luci/admin/ubus` (read-only JSON-RPC)
   - `/cgi-bin/luci/admin/logout`
+- It never calls the apply/confirm/revert controller, the package manager,
+  `firstboot`, ttyd or any endpoint that changes the router.
 - The local dev server (`serve.mjs`) binds to `127.0.0.1` and optionally proxies
   `/cgi-bin/luci` to `LUCI_TARGET`. It has a path-traversal guard.
 - No `eval`, `new Function`, `WebSocket`, `Worker`, `importScripts`,
@@ -48,12 +49,17 @@ against your router before exposing it.
 
 ## Changes and rollback
 
-- Forms stage UCI changes; nothing is committed until the global Apply.
-- Apply uses LuCI's `apply_rollback` endpoint, then `confirm` with the returned
-  token after a short holdoff. If confirmation fails, LuCI's 90 s rollback
-  restores the previous configuration.
-- Discard uses LuCI's `/admin/uci/revert` endpoint.
-- Real Apply reloads the page, matching LuCI.
+- mana is read-only except for client display aliases. There is no Apply bar,
+  no general-purpose UCI form and no rollback flow to protect.
+- Client aliases are written to `/etc/config/mana` and keyed by MAC address.
+  `src/lib/aliases.js` is the only file allowed to call `uci.set`, `uci.add`,
+  `uci.commit`, `uci.apply` or `uci.confirm`, and only for that config.
+- The only other router write is the LuCI login form POST. Logout is a GET to
+  `/cgi-bin/luci/admin/logout`.
+- The contract test scans the active JavaScript and fails on any mutating call
+  outside `src/lib/aliases.js`, including `uci.set/add/delete/apply`, `rc.init`,
+  `system.reboot`, `file.exec/write`, `setPassword`, ttyd or
+  firmware/package-install calls.
 
 ## Browser hardening
 
@@ -77,11 +83,10 @@ Do not copy `demo/`, `agent_tools/`, `node_modules/`, `.env`,
 
 ## Known gaps
 
-- Real UCI mappings for HTTPS DNS Proxy and the remaining advanced service options. AdBlock-Fast, Chrony, DDNS and WireGuard interface fields are wired; the
-  full WireGuard peer flow are still pending. Their Save buttons are disabled in
-  real mode until wired.
-- Real firmware upload/flash is not wired. Use the router recovery/LuCI for now.
-- The SSH terminal is an install/config gate; the terminal itself is not
-  integrated yet.
-- A web terminal and firmware flashing are high-risk features. Use them only on
-  LAN or WireGuard, never WAN, and keep HTTPS.
+- The pages read the most useful UCI fields but not every advanced option. If a
+  field is not shown, use classic LuCI.
+- Password changes, firmware flashing, reboot, package installation and the web
+  terminal are intentionally out of scope. Use classic LuCI or SSH for them.
+- The read-only pages depend on the LuCI status helpers of each package. When a
+  helper is missing, the page falls back to the UCI configuration and shows `—`
+  for live values instead of inventing them.

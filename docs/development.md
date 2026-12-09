@@ -10,7 +10,7 @@ data, see [`../AGENTS.md`](../AGENTS.md).
 - **Pico CSS 2.1.1** (classless, MIT) as a vendored base under `src/vendor/`.
 - No bundler, no runtime npm dependencies.
 - Static files served by uhttpd (or any static server).
-- LuCI ubus JSON-RPC, login and apply/rollback endpoints.
+- Read-only LuCI ubus JSON-RPC and login endpoints.
 - Hash routing, so the server needs no SPA fallback.
 
 The active app lives under `src/`.
@@ -20,11 +20,12 @@ The active app lives under `src/`.
 ```text
 src/index.html      app shell + CSP
 src/theme-init.js   pre-CSS theme selection (no inline script)
-src/app.js          boot, session, routes, 4 s heartbeat
-src/lib/            rpc, auth, i18n, theme, aliases, services, changes
-src/components/     shell, login, icons, topology, service pages, changes bar
-src/routes/         overview, ddns, doh, wireguard, adblock, chrony, dns,
-                    firewall, admin, flash, reboot, ssh
+src/app.js          boot, session, routes, configurable heartbeat
+src/lib/            rpc, auth, i18n, theme, aliases, read-only readers,
+                    formatters and demo data
+src/components/     shell, login, icons, topology, charts, refresh control
+src/routes/         overview, system log, ddns, doh, wireguard, adblock,
+                    chrony, network DNS and firewall
 src/vendor/van.js   VanJS 1.6.2 (MIT, vendored and checksummed)
 demo/               generated static demo for GitHub Pages
 agent_tools/scripts/ demo build/server and LuCI contract validator
@@ -72,6 +73,9 @@ The Python tests never contact a router. They check:
 - Every literal `t('key')` exists in English and Spanish.
 - UCI option names against the LuCI checkout (`LUCI_SRC`, default
   `~/Proyectos/luci`).
+- The read-only contract: no `uci.set/add/delete/apply`, `rc.init`,
+  `system.reboot`, `file.exec/write`, `setPassword`, ttyd, firmware or package
+  install calls in the active source.
 - The generated `demo/` matches the app and forces demo mode.
 - No inline scripts; the CSP keeps `script-src 'self'`.
 
@@ -122,13 +126,16 @@ preview and for browsing the repository.
 
 ## Status
 
-- Overview, clients/topology, aliases, DDNS, HTTPS-DNS-Proxy instances and
-  provider selection, WireGuard interface/peers/QR, AdBlock lists and
-  Force Router DNS, Chrony sources and sysntpd, DNS forwards, Firewall
-  zones/rules/forwarding/offloading, Firmware, Reboot, ttyd and Administration.
-- Staged UCI changes with the Changes dialog and the global Apply/Discard bar.
-- Package install/remove uses `/usr/libexec/package-manager-call` and shows a
-  log. When a package disappears, mana keeps the service entry as an install
-  shortcut.
+- Overview with router info, LAN/WAN/WireGuard topology, clients, interfaces,
+  and CPU/memory/WAN charts.
+- System Log with severity labels, search, severity filter and configurable
+  refresh (1 s minimum).
+- Dynamic DNS, HTTPS-DNS-Proxy, WireGuard peers/QR, AdBlock, Chrony sources,
+  DNS forwards and Firewall zones/rules/forwarding/offloading.
+- Overview clients support one editable exception: a display alias stored by MAC
+  in `/etc/config/mana`.
+- All other pages are read-only. There is no staged UCI changes, Apply/Discard
+  bar, package install/remove, firmware flashing, reboot, password form or
+  terminal. Use classic LuCI or SSH for those operations.
 - Demo data starts like a fresh OpenWrt install and remains synthetic.
 
