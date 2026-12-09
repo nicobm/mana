@@ -155,6 +155,183 @@ function addressScope(address) {
 }
 
 /**
+ * Kernel temperature values are reported in millidegrees Celsius; Loongson
+ * and a few other drivers use decidegrees.
+ * @param {unknown} value
+ * @returns {number | null}
+ */
+function toCelsius(value) {
+  const raw = Number(String(value ?? '').trim());
+  if (!Number.isFinite(raw) || raw <= 0) return null;
+  if (raw >= 1000) return raw / 1000;
+  if (raw >= 100) return raw / 10;
+  return raw;
+}
+
+/**
+ * Once a source is found it is read on every refresh. When no source exists,
+ * mana probes once and stops until the page is reloaded, so a router without
+ * a sensor is not asked every 2 s.
+ * @type {{ kind: 'dashboard' } | { kind: 'zones', sources: Array<{ base: string, label: string }> } | { kind: 'none' } | null}
+ */
+let sensorPlan = null;
+let thermalMisses = 0;
+
+/**
+ * @returns {Promise<{ celsius: number, label: string } | null>}
+ */
+async function dashboardTemperature() {
+  const reply = await call('luci.dashboard.temperature', 'read', {
+    since: 0,
+    id: '',
+  });
+  const sensors = Array.isArray(reply?.sensors)
+    ? reply.sensors.filter((/** @type {any} */ sensor) =>
+        Number.isFinite(sensor?.celsius),
+      )
+    : [];
+  const preferred =
+    sensors.find((/** @type {any} */ sensor) => sensor.category === 'cpu') ??
+    sensors.find((/** @type {any} */ sensor) => sensor.category === 'soc') ??
+    sensors[0];
+
+  return preferred
+    ? {
+        celsius: Number(preferred.celsius),
+        label: String(preferred.label ?? preferred.category ?? ''),
+      }
+    : null;
+}
+
+/**
+ * Discover thermal zones once. Reading type here avoids re-reading it on
+ * every refresh.
+ * @returns {Promise<Array<{ base: string, label: string }>>}
+ */
+async function discoverThermalSources() {
+  /** @type {string[]} */
+  const zones = [];
+
+  try {
+    const listing = await call('file', 'list', { path: '/sys/class/thermal' });
+    for (const entry of Array.isArray(listing?.entries) ? listing.entries : []) {
+      const name = String(entry?.name ?? '');
+      if (/^thermal_zone\d+$/.test(name)) zones.push(name);
+    }
+  } catch {
+    return [];
+  }
+
+  zones.sort();
+
+  /** @type {Array<{ base: string, label: string }>} */
+  const sources = [];
+
+  for (const zone of zones) {
+    const base = `/sys/class/thermal/${zone}`;
+
+    try {
+      const typeReply = await call('file', 'read', {
+        path: `${base}/type`,
+        base64: false,
+      });
+      sources.push({
+        base,
+        label: String(typeReply?.data ?? '').trim() || zone,
+      });
+    } catch {
+      // Unreadable zone: skip it.
+    }
+  }
+
+  return sources;
+}
+
+/**
+ * @param {Array<{ base: string, label: string }>} sources
+ * @returns {Promise<{ celsius: number, label: string } | null>}
+ */
+async function readThermalSources(sources) {
+  /** @type {{ celsius: number, label: string } | null} */
+  let fallback = null;
+  let found = false;
+
+  for (const source of sources) {
+    try {
+      const reply = await call('file', 'read', {
+        path: `${source.base}/temp`,
+        base64: false,
+      });
+      const celsius = toCelsius(reply?.data);
+      if (celsius == null) continue;
+
+      found = true;
+      const value = { celsius, label: source.label };
+
+      if (/cpu|soc/i.test(source.label)) return value;
+      fallback ??= value;
+    } catch {
+      // Unreadable zone: try the next one.
+    }
+  }
+
+  if (!found) {
+    thermalMisses += 1;
+    // A sensor that disappeared should not cost a read on every refresh.
+    if (thermalMisses >= 3) sensorPlan = { kind: 'none' };
+  } else {
+    thermalMisses = 0;
+  }
+
+  return fallback;
+}
+
+/**
+ * Prefer luci-mod-dashboard, then the kernel thermal class. A negative
+ * result is final for the session; reload the page to probe again.
+ * @returns {Promise<{ celsius: number, label: string } | null>}
+ */
+async function currentTemperature() {
+  if (sensorPlan === null) {
+    try {
+      const value = await dashboardTemperature();
+      if (value) {
+        sensorPlan = { kind: 'dashboard' };
+        return value;
+      }
+    } catch {
+      // luci-mod-dashboard not installed.
+    }
+
+    const sources = await discoverThermalSources();
+    if (sources.length) {
+      sensorPlan = { kind: 'zones', sources };
+      return readThermalSources(sources);
+    }
+
+    // No source at all: stop probing until the page is reloaded.
+    sensorPlan = { kind: 'none' };
+    return null;
+  }
+
+  if (sensorPlan.kind === 'none') return null;
+
+  if (sensorPlan.kind === 'dashboard') {
+    try {
+      const value = await dashboardTemperature();
+      if (value) return value;
+    } catch {
+      // Module went away.
+    }
+    // The source was found at login but stopped answering: do not probe again.
+    sensorPlan = { kind: 'none' };
+    return null;
+  }
+
+  return readThermalSources(sensorPlan.sources);
+}
+
+/**
  * @returns {any | undefined}
  */
 function findWan() {
@@ -279,7 +456,7 @@ async function loadDashboard() {
   error.val = '';
 
   try {
-    const [replies, tempReply] = await Promise.all([
+    const [replies, temperatureReply] = await Promise.all([
       batch([
         { object: 'system', method: 'info' },
         { object: 'network.interface', method: 'dump' },
@@ -287,31 +464,13 @@ async function loadDashboard() {
         { object: 'luci', method: 'getUnixtime' },
         { object: 'uci', method: 'get', params: { config: 'dhcp' } },
       ]),
-      call('luci.dashboard.temperature', 'read', { since: 0, id: '' }).catch(
-        () => null,
-      ),
+      currentTemperature(),
     ]);
     const [infoReply, dumpReply, configReply, timeReply, dhcpReply] = replies;
 
     info.val = infoReply;
     interfaces.val = dumpReply?.interface ?? [];
-
-    const sensors = Array.isArray(tempReply?.sensors)
-      ? tempReply.sensors.filter(
-          (/** @type {any} */ sensor) => Number.isFinite(sensor?.celsius),
-        )
-      : [];
-    const preferred =
-      sensors.find((/** @type {any} */ sensor) => sensor.category === 'cpu') ??
-      sensors.find((/** @type {any} */ sensor) => sensor.category === 'soc') ??
-      sensors[0];
-
-    temperature.val = preferred
-      ? {
-          celsius: Number(preferred.celsius),
-          label: String(preferred.label ?? preferred.category ?? ''),
-        }
-      : null;
+    temperature.val = temperatureReply;
 
     const upstreams = dnsmasqUpstreams(dhcpReply?.values ?? {});
     const wanDns = Array.isArray(findWan()?.['dns-server'])
@@ -529,18 +688,25 @@ function tiles() {
       div({ class: 'tile-v' }, () => formatUptime(uptime())),
       div({ class: 'tile-sub' }, t('dashboard.uptimeSub')),
     ),
-    section(
-      { class: 'tile' },
-      div({ class: 'tile-k' }, icon('temperature', 15), t('dashboard.temperature')),
-      div(
-        { class: 'tile-v' },
-        () => (temperature.val ? `${temperature.val.celsius.toFixed(1)} °C` : '—'),
-      ),
-      div(
-        { class: 'tile-sub' },
-        () => temperature.val?.label || t('dashboard.temperatureUnavailable'),
-      ),
-    ),
+    () =>
+      temperature.val
+        ? section(
+            { class: 'tile' },
+            div(
+              { class: 'tile-k' },
+              icon('temperature', 15),
+              t('dashboard.temperature'),
+            ),
+            div(
+              { class: 'tile-v' },
+              `${temperature.val.celsius.toFixed(1)} °C`,
+            ),
+            div(
+              { class: 'tile-sub' },
+              temperature.val.label || t('dashboard.temperatureUnavailable'),
+            ),
+          )
+        : null,
   );
 }
 

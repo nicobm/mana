@@ -24,7 +24,7 @@ There are no `uci.set`, `uci.add`, `uci.delete`, `uci.apply`, `uci.commit`,
 | DHCP clients | `luci-rpc.getDHCPLeases` | Reads `dhcp_leases` (IPv4); supports `dhcp_leases4` as a compatibility fallback. Uses hostname, IP, MAC and lease expiry. |
 | WireGuard peers | `luci.wireguard.getWgInstances` | Endpoint, latest handshake and transfer counters. |
 | WireGuard interface and peer config | `uci.get network` | `proto=wireguard` section, peer sections and keys. |
-| Temperature | `luci.dashboard.temperature.read` | Read-only RPC from `luci-mod-dashboard`. If the module is absent, the UI shows `—`. |
+| Temperature | `luci.dashboard.temperature.read`, else `/sys/class/thermal/*/temp` | The probe runs once per session. If the router exposes no sensor, mana stops asking until the page is reloaded and hides the tile. `luci-mod-dashboard` is optional; the kernel thermal class is read with `file.list`/`file.read` (millidegrees Celsius). |
 | Client aliases | Browser `localStorage` | Keyed by MAC (or IP for VPN peers). Never sent to the router. |
 
 ## Overview
@@ -145,6 +145,9 @@ mana shows a warning. It does not change any configuration.
   is the reliable external check.
 - Whether a WireGuard peer is disconnected: WireGuard has no disconnect event.
   mana shows `Online` while the latest handshake is younger than 3 minutes.
+- The router temperature when the kernel exposes no sensor. For example, the
+  TP-Link ER605 v2 on OpenWrt has no `/sys/class/thermal` zone and no hwmon
+  device, so mana hides the temperature tile instead of inventing a value.
 
 ## Implementation map
 
