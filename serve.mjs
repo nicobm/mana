@@ -158,32 +158,90 @@ server.on('error', (error) => {
 });
 
 /**
- * Open a URL in the user's default browser. Best effort: if no opener is
- * available (headless shell, CI), the server keeps running.
+ * Openers to try, in order. The first one that spawns is used.
+ * @returns {Array<[string, string[]]>}
+ */
+function browserOpeners() {
+  if (process.platform === 'darwin') return [['open', []]];
+  if (process.platform === 'win32') return [['cmd', ['/c', 'start', '']]];
+
+  /** @type {Array<[string, string[]]>} */
+  const openers = [];
+  const browser = (process.env.BROWSER ?? '').trim();
+
+  if (browser) openers.push([browser.split(/\s+/)[0], browser.split(/\s+/).slice(1)]);
+  openers.push(['xdg-open', []]);
+  openers.push(['gio', ['open']]);
+  openers.push(['sensible-browser', []]);
+
+  return openers;
+}
+
+/**
+ * Open a URL in the user's default browser. Best effort: it reports what it
+ * tried and falls back to the next opener when one is missing or fails.
  * @param {string} url
  * @returns {void}
  */
 function openBrowser(url) {
   if (process.env.MANA_NO_OPEN === '1') return;
 
-  const command =
-    process.platform === 'darwin'
-      ? 'open'
-      : process.platform === 'win32'
-        ? 'cmd'
-        : 'xdg-open';
-  const args =
-    process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
-
-  try {
-    const child = spawn(command, args, { stdio: 'ignore', detached: true });
-    child.on('error', () => {
-      /* No opener: the URL is already printed. */
-    });
-    child.unref();
-  } catch {
-    /* No opener: the URL is already printed. */
+  if (
+    process.platform === 'linux' &&
+    !process.env.DISPLAY &&
+    !process.env.WAYLAND_DISPLAY
+  ) {
+    console.warn(
+      `mana: no graphical session (DISPLAY/WAYLAND_DISPLAY unset). Open ${url} manually.`,
+    );
+    return;
   }
+
+  const openers = browserOpeners();
+
+  /** @param {number} index */
+  const attempt = (index) => {
+    if (index >= openers.length) {
+      console.warn(`mana: no browser opener worked. Open ${url} manually.`);
+      return;
+    }
+
+    const [command, baseArgs] = openers[index];
+    const args = [...baseArgs, url];
+    let child;
+
+    try {
+      child = spawn(command, args, {
+        stdio: ['ignore', 'ignore', 'inherit'],
+        detached: true,
+      });
+    } catch {
+      attempt(index + 1);
+      return;
+    }
+
+    let spawned = false;
+
+    child.once('spawn', () => {
+      spawned = true;
+      child.unref();
+      console.log(`mana: opening ${url} with ${command}`);
+    });
+
+    child.once('error', () => {
+      if (!spawned) attempt(index + 1);
+    });
+
+    child.once('exit', (code) => {
+      if (!spawned || code === 0) return;
+      console.warn(
+        `mana: ${command} exited with code ${code}; trying another opener.`,
+      );
+      attempt(index + 1);
+    });
+  };
+
+  attempt(0);
 }
 
 server.listen(port, host, () => {

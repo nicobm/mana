@@ -136,7 +136,7 @@ in the browser.
 | Section | Page | What it shows |
 | --- | --- | --- |
 | Status | **Overview** | Public/WAN IP, DNS, DoH, interfaces, load, memory, WAN traffic, uptime, temperature (when available), router details (AdBlock, WireGuard, DDNS, NTS, offloading), topology, clients and charts. |
-| Status | **System Log** | Live kernel and service messages with severity labels, text search and severity filter. |
+| System | **System Log** | Live kernel and service messages with severity labels, text search and severity filter. |
 | Services | **Dynamic DNS** | Configured services, provider, public hostname, current IP, IP source, check/force interval, process state and last/verify/next update times. |
 | Services | **HTTPS-DNS-Proxy** | DoH instances, resolvers, bootstrap DNS, listen addresses/ports, enabled state, force-DNS state and canary domains. |
 | Services | **WireGuard** | Interface address, listen port, public key, peer table with keepalive, handshake and transfer counters, and existing client configs/QR codes. |

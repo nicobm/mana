@@ -15,12 +15,15 @@ const { div, span, a, button, header, aside, nav, main, b, small } = van.tags;
 
 const STATUS_NAV = [
   { path: '/', label: 'nav.overview', icon: 'overview' },
-  { path: '/logs', label: 'nav.logs', icon: 'logs' },
 ];
 
 const NETWORK_NAV = [
   { path: '/network', label: 'network.title', icon: 'network' },
   { path: '/network/firewall', label: 'fw.title', icon: 'firewall' },
+];
+
+const SYSTEM_NAV = [
+  { path: '/logs', label: 'nav.logs', icon: 'logs' },
 ];
 
 /**
@@ -73,6 +76,11 @@ function sidebar(menuOpen, closeMenu) {
         { class: 'nav-group' },
         div({ class: 'nav-label' }, t('nav.network')),
         NETWORK_NAV.map((item) => navLink(item, closeMenu)),
+      ),
+      div(
+        { class: 'nav-group' },
+        div({ class: 'nav-label' }, t('nav.system')),
+        SYSTEM_NAV.map((item) => navLink(item, closeMenu)),
       ),
     ),
     div(
