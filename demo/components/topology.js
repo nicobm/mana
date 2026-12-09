@@ -3,6 +3,9 @@ import { t } from '../lib/i18n.js';
 
 const { div, span } = van.tags;
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const PER_ROW = 3;
+const ROW_GAP = 108;
+const FIRST_ROW_Y = 372;
 
 /**
  * @param {string} tag
@@ -82,8 +85,16 @@ function deviceList(clients, aliases) {
  */
 export function topology(props) {
   const aliases = props.aliases ?? {};
+  const lanDevices = deviceList(props.lanClients, aliases);
+  const vpnDevices = deviceList(props.vpnPeers, aliases);
+  const rows = Math.max(
+    1,
+    Math.ceil(lanDevices.length / PER_ROW),
+    Math.ceil(vpnDevices.length / PER_ROW),
+  );
+  const height = Math.max(540, FIRST_ROW_Y + (rows - 1) * ROW_GAP + 80);
   const svg = el('svg', {
-    viewBox: '0 0 960 540',
+    viewBox: `0 0 960 ${height}`,
     class: 'topo',
     role: 'img',
     'aria-label': t('dashboard.topology'),
@@ -107,9 +118,6 @@ export function topology(props) {
   // Branches
   add(el('line', { x1: 456, y1: 203, x2: 276, y2: 270, class: 'topo-line lan' }));
   add(el('line', { x1: 504, y1: 203, x2: 684, y2: 270, class: 'topo-line vpn' }));
-
-  const lanDevices = deviceList(props.lanClients, aliases);
-  const vpnDevices = deviceList(props.vpnPeers, aliases);
 
   addBranch(add, 250, 295, 'LAN', lanDevices.length, lanDevices, 'lan');
   addBranch(add, 710, 295, 'WG', vpnDevices.length, vpnDevices, 'vpn');
@@ -147,17 +155,15 @@ function addBranch(add, hubX, hubY, hubLabel, total, devices, kind) {
     ),
   );
 
-  const visible = devices.slice(0, 6);
-  const perRow = 3;
   const gap = 120;
 
-  visible.forEach((device, index) => {
-    const row = Math.floor(index / perRow);
-    const rowItems = visible.slice(row * perRow, row * perRow + perRow);
+  devices.forEach((device, index) => {
+    const row = Math.floor(index / PER_ROW);
+    const rowItems = devices.slice(row * PER_ROW, row * PER_ROW + PER_ROW);
     const rowWidth = (rowItems.length - 1) * gap;
     const startX = hubX - rowWidth / 2;
-    const x = startX + (index % perRow) * gap;
-    const y = row === 0 ? 372 : 480;
+    const x = startX + (index % PER_ROW) * gap;
+    const y = FIRST_ROW_Y + row * ROW_GAP;
     const group = el('g', {});
 
     const title = el('title', {});
