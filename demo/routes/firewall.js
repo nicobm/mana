@@ -2,6 +2,7 @@ import van from '../vendor/van.js';
 import { icon } from '../components/icons.js';
 import { pageHeader } from '../components/service-page.js';
 import { demoMode } from '../lib/demo.js';
+import { registerDiagnostics } from '../lib/diagnostics.js';
 import { t } from '../lib/i18n.js';
 import { call } from '../lib/rpc.js';
 
@@ -68,15 +69,26 @@ async function load() {
     const values = reply?.values ?? {};
     const entries = Object.entries(values);
 
-    const defaults = entries.find(([key]) => key.startsWith('@defaults'));
+    const defaults = entries.find(
+      ([key, value]) =>
+        key === 'defaults' ||
+        key.startsWith('@defaults') ||
+        (value &&
+          typeof value === 'object' &&
+          ('flow_offloading' in value || 'flow_offloading_hw' in value)),
+    );
     if (defaults) {
       const value = /** @type {any} */ (defaults[1]);
-      offloading.val =
-        value.flow_offloading_hw === '1' || value.flow_offloading_hw === true
-          ? 'hardware'
-          : value.flow_offloading === '1' || value.flow_offloading === true
-            ? 'software'
-            : 'none';
+      const hardware =
+        value.flow_offloading_hw === '1' ||
+        value.flow_offloading_hw === true ||
+        value.flow_offloading_hw === 'true';
+      const software =
+        value.flow_offloading === '1' ||
+        value.flow_offloading === true ||
+        value.flow_offloading === 'true';
+
+      offloading.val = hardware ? 'hardware' : software ? 'software' : 'none';
     }
 
     zones.val = entries
@@ -257,3 +269,14 @@ export function firewallPage() {
     () => pageContent(),
   );
 }
+
+registerDiagnostics(
+  '/network/firewall',
+  () => ({
+    error: error.val,
+    offloading: offloading.val,
+    zones: zones.val,
+    rules: rules.val,
+  }),
+  () => Boolean(error.val),
+);

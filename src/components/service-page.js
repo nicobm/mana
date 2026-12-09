@@ -13,12 +13,11 @@ const { div, section, h2, p, span, a } = van.tags;
  * @property {() => string} [statusLabel]
  * @property {() => string} [version]
  * @property {() => string} [meta]
- * @property {() => Node} [tools]
  */
 
 /**
  * Shared page head for every read-only page: breadcrumb, title, optional live
- * status, description, version, metadata and optional page tools.
+ * status, description, version and metadata.
  *
  * @param {PageHeaderOptions} options
  * @returns {HTMLElement}
@@ -32,7 +31,6 @@ export function pageHeader(options) {
     statusLabel,
     version,
     meta,
-    tools,
   } = options;
 
   return div(
@@ -68,7 +66,6 @@ export function pageHeader(options) {
           )
         : null,
     ),
-    tools ? div({ class: 'service-head-actions' }, tools()) : null,
   );
 }
 
@@ -82,7 +79,6 @@ export function pageHeader(options) {
  * @property {() => string} [statusLabel]
  * @property {() => string} [version]
  * @property {() => string} [meta]
- * @property {() => Node} [tools]
  */
 
 /**
@@ -90,7 +86,7 @@ export function pageHeader(options) {
  * @returns {HTMLElement}
  */
 export function serviceHeader(options) {
-  const { service, breadcrumb, title, sub, running, statusLabel, version, meta, tools } = options;
+  const { service, breadcrumb, title, sub, running, statusLabel, version, meta } = options;
 
   return pageHeader({
     breadcrumb: breadcrumb ?? t('service.servicesBreadcrumb'),
@@ -100,7 +96,6 @@ export function serviceHeader(options) {
     statusLabel,
     version,
     meta,
-    tools,
   });
 }
 

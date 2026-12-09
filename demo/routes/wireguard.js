@@ -3,9 +3,9 @@
 import van from '../vendor/van.js';
 import uqr from '../vendor/uqr.js';
 import { icon } from '../components/icons.js';
-import { refreshControl } from '../components/refresh-control.js';
 import { serviceHeader } from '../components/service-page.js';
 import { demoMode } from '../lib/demo.js';
+import { registerDiagnostics } from '../lib/diagnostics.js';
 import { formatBytes } from '../lib/format.js';
 import { t } from '../lib/i18n.js';
 import { routerHost } from '../lib/host.js';
@@ -20,6 +20,7 @@ import {
   wgInterface,
   wgLoaded,
   wgPeers,
+  wgRuntime,
 } from '../lib/wireguard.js';
 
 const { div, section, h2, p, span, b, table, thead, tbody, tr, th, td, dl, dt, dd, details, summary, pre } = van.tags;
@@ -27,6 +28,7 @@ const { div, section, h2, p, span, b, table, thead, tbody, tr, th, td, dl, dt, d
 const WG = /** @type {import('../lib/services.js').Service} */ (serviceById('wireguard'));
 
 let heartbeat = false;
+const openConfigs = new Set();
 
 /** @returns {void} */
 function subscribeHeartbeat() {
@@ -165,7 +167,15 @@ function peerConfigBlock(peer) {
   }
 
   return details(
-    { class: 'wg-config' },
+    {
+      class: 'wg-config',
+      open: openConfigs.has(peer.key),
+      ontoggle: (/** @type {Event} */ event) => {
+        if (!(event.target instanceof HTMLDetailsElement)) return;
+        if (event.target.open) openConfigs.add(peer.key);
+        else openConfigs.delete(peer.key);
+      },
+    },
     summary(icon('lock', 14), t('wg.configFor', { name: peerName(peer) })),
     div(
       { class: 'wg-config-body' },
@@ -272,7 +282,6 @@ export function wireguardPage() {
         wgInterface.val
           ? `${wgInterface.val.name.toUpperCase()} · ${wgInterface.val.addresses.join(', ')}`
           : '',
-      tools: () => refreshControl(),
     }),
     () => pageContent(),
   );
@@ -282,3 +291,15 @@ export function wireguardPage() {
 export function wireguardRoute() {
   return wireguardPage();
 }
+
+registerDiagnostics(
+  '/wireguard',
+  () => ({
+    error: wgError.val,
+    loaded: wgLoaded.val,
+    interface: wgInterface.val,
+    peers: wgPeers.val,
+    runtime: wgRuntime.val,
+  }),
+  () => Boolean(wgError.val) || Boolean(wgInterface.val && !wgInterface.val.up),
+);

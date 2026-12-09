@@ -3,7 +3,7 @@
 import van from '../vendor/van.js';
 
 const STORAGE_KEY = 'mana-refresh-ms';
-const DEFAULT_MS = 10000;
+const DEFAULT_MS = 2000;
 
 export const REFRESH_OPTIONS = [1000, 2000, 4000, 10000, 30000];
 

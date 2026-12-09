@@ -12,6 +12,7 @@ import {
   loadDdns,
   refreshDdnsStatus,
 } from '../lib/ddns.js';
+import { registerDiagnostics } from '../lib/diagnostics.js';
 import { t } from '../lib/i18n.js';
 import { route } from '../lib/router.js';
 import { serviceById } from '../lib/services.js';
@@ -164,3 +165,19 @@ export function ddnsPage() {
 export function ddnsRoute() {
   return ddnsPage();
 }
+
+registerDiagnostics(
+  '/ddns',
+  () => ({
+    error: ddnsError.val,
+    loaded: ddnsLoaded.val,
+    services: ddnsServices.val,
+    status: ddnsStatus.val,
+    state: ddnsState.val,
+  }),
+  () =>
+    Boolean(ddnsError.val) ||
+    ddnsServices.val.some(
+      (service) => service.enabled && !ddnsStatus.val[service.key]?.pid,
+    ),
+);

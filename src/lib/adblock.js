@@ -267,7 +267,7 @@ export async function loadAdblock() {
         name: text(value.name) || text(value.url),
         url: text(value.url),
         action: actionValue(value.action),
-        enabled: value.enabled == null ? false : truthy(value.enabled),
+        enabled: value.enabled == null ? true : truthy(value.enabled),
         size: sizes.get(text(value.url)) ?? 0,
       }));
 

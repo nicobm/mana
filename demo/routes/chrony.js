@@ -12,6 +12,7 @@ import {
   loadChrony,
   refreshChronyStatus,
 } from '../lib/chrony.js';
+import { registerDiagnostics } from '../lib/diagnostics.js';
 import { t } from '../lib/i18n.js';
 import { route } from '../lib/router.js';
 import { serviceById } from '../lib/services.js';
@@ -150,3 +151,19 @@ export function chronyPage() {
 export function chronyRoute() {
   return chronyPage();
 }
+
+registerDiagnostics(
+  '/chrony',
+  () => ({
+    error: chronyError.val,
+    loaded: chronyLoaded.val,
+    status: chronyStatus.val,
+    system_ntp: chronySystemNtp.val,
+    sources: chronySources.val,
+  }),
+  () =>
+    Boolean(chronyError.val) ||
+    !chronyStatus.val.running ||
+    !chronySources.val.length ||
+    (chronyStatus.val.running && chronySystemNtp.val),
+);

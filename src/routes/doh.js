@@ -13,6 +13,7 @@ import {
   loadDoh,
   refreshDohStatus,
 } from '../lib/doh.js';
+import { registerDiagnostics } from '../lib/diagnostics.js';
 import { t } from '../lib/i18n.js';
 import { route } from '../lib/router.js';
 import { serviceById } from '../lib/services.js';
@@ -156,3 +157,18 @@ export function dohPage() {
 export function dohRoute() {
   return dohPage();
 }
+
+registerDiagnostics(
+  '/dns',
+  () => ({
+    error: dohError.val,
+    loaded: dohLoaded.val,
+    settings: dohSettings.val,
+    instances: dohInstances.val,
+    status: dohStatus.val,
+  }),
+  () =>
+    Boolean(dohError.val) ||
+    (!dohLoaded.val && !dohInstances.val.length) ||
+    (Boolean(dohStatus.val?.enabled) && !dohStatus.val?.running),
+);

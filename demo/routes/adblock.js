@@ -14,6 +14,7 @@ import {
   loadAdblock,
   refreshAdblockStatus,
 } from '../lib/adblock.js';
+import { registerDiagnostics } from '../lib/diagnostics.js';
 import { formatBytes } from '../lib/format.js';
 import { lang, t } from '../lib/i18n.js';
 import { route } from '../lib/router.js';
@@ -198,3 +199,22 @@ export function adblockPage() {
 export function adblockRoute() {
   return adblockPage();
 }
+
+registerDiagnostics(
+  '/adblock',
+  () => ({
+    error: adblockError.val,
+    loaded: adblockLoaded.val,
+    settings: adblockSettings.val,
+    lists: adblockLists.val,
+    status: adblockStatus.val,
+    allowed: adblockAllowed.val,
+    blocked: adblockBlocked.val,
+  }),
+  () =>
+    Boolean(adblockError.val) ||
+    (adblockSettings.val.enabled && !adblockStatus.val?.running) ||
+    (adblockSettings.val.enabled &&
+      adblockLists.val.length > 0 &&
+      !adblockLists.val.some((list) => list.enabled)),
+);

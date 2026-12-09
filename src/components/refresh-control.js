@@ -9,13 +9,14 @@ const { div, span, select, option } = van.tags;
  * Compact refresh-interval picker. The minimum is 1 second and the choice is
  * shared by every page, so the Overview and WireGuard stay in sync.
  *
+ * @param {{ compact?: boolean }} [options]
  * @returns {HTMLElement}
  */
-export function refreshControl() {
+export function refreshControl({ compact = false } = {}) {
   return div(
-    { class: 'refresh-control' },
+    { class: `refresh-control${compact ? ' compact' : ''}`, title: t('common.refreshAria') },
     icon('clock', 14),
-    span(t('common.refresh')),
+    compact ? null : span(t('common.refresh')),
     select(
       {
         class: 'refresh-select',

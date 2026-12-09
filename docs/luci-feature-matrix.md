@@ -35,7 +35,14 @@ Status legend:
 
 - Live kernel and service messages from `log.read`.
 - Structured rows with timestamp, severity, facility and message.
-- Text search, severity filter and configurable refresh (1 s minimum).
+- Text search, severity filter and the global refresh interval.
+
+## Diagnostics
+
+- When a page detects a misconfiguration, **Diagnostics** appears in the top bar.
+- It builds a copyable report from the current page, obfuscating IPs, MACs,
+  hostnames, domains, URLs, keys and names with stable tokens.
+- The button stays hidden when the page looks healthy.
 
 ## Services
 

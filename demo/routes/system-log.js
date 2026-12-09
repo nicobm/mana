@@ -2,8 +2,8 @@
 
 import van from '../vendor/van.js';
 import { icon } from '../components/icons.js';
-import { refreshControl } from '../components/refresh-control.js';
 import { pageHeader } from '../components/service-page.js';
+import { registerDiagnostics } from '../lib/diagnostics.js';
 import { t } from '../lib/i18n.js';
 import { route } from '../lib/router.js';
 import {
@@ -21,43 +21,9 @@ const SEVERITIES = ['emerg', 'alert', 'crit', 'err', 'warn', 'notice', 'info', '
 
 const search = van.state('');
 const severityFilter = van.state('all');
-const live = van.state(false);
 
 let heartbeat = false;
 let forceScroll = true;
-
-/** @returns {void} */
-function toggleLive() {
-  live.val = !live.val;
-  if (live.val) void loadSystemLog();
-}
-
-/** @returns {HTMLElement} */
-function logTools() {
-  return div(
-    { class: 'head-tools' },
-    button(
-      {
-        class: () => `btn small${live.val ? ' primary' : ''}`,
-        type: 'button',
-        onclick: toggleLive,
-      },
-      () => icon(live.val ? 'pause' : 'play', 14),
-      () => (live.val ? t('log.pauseLive') : t('log.enableLive')),
-    ),
-    button(
-      {
-        class: 'btn small',
-        type: 'button',
-        disabled: () => logLoading.val,
-        onclick: () => void loadSystemLog(),
-      },
-      icon('refresh', 14),
-      t('log.refreshNow'),
-    ),
-    () => (live.val ? refreshControl() : null),
-  );
-}
 
 /** @returns {void} */
 function subscribeHeartbeat() {
@@ -65,9 +31,7 @@ function subscribeHeartbeat() {
   heartbeat = true;
 
   document.addEventListener('mana:refresh', () => {
-    if (live.val && route.val === '/logs' && !document.hidden) {
-      void loadSystemLog();
-    }
+    if (route.val === '/logs' && !document.hidden) void loadSystemLog();
   });
 }
 
@@ -261,8 +225,19 @@ export function systemLogPage() {
       breadcrumb: t('nav.status'),
       title: () => t('log.title'),
       sub: () => t('log.subtitle'),
-      tools: () => logTools(),
     }),
     () => pageContent(),
   );
 }
+
+registerDiagnostics(
+  '/logs',
+  () => ({
+    error: logError.val,
+    loaded: logLoaded.val,
+    loading: logLoading.val,
+    updated_at: logUpdatedAt.val,
+    entries: logEntries.val.slice(-80),
+  }),
+  () => Boolean(logError.val) || (!logLoaded.val && !logLoading.val),
+);

@@ -2,6 +2,7 @@ import van from '../vendor/van.js';
 import { icon } from '../components/icons.js';
 import { pageHeader } from '../components/service-page.js';
 import { demoMode } from '../lib/demo.js';
+import { registerDiagnostics } from '../lib/diagnostics.js';
 import { dohInstances, dohSettings, dohStatus, loadDoh, refreshDohStatus } from '../lib/doh.js';
 import { t } from '../lib/i18n.js';
 import { call } from '../lib/rpc.js';
@@ -94,6 +95,20 @@ function dohMatches() {
 /**
  * @returns {string[]}
  */
+function instanceTargets() {
+  return [
+    ...new Set(
+      dohInstances.val.map(
+        (instance) =>
+          `${instance.listenAddr || '127.0.0.1'}#${instance.listenPort || '?'}`,
+      ),
+    ),
+  ];
+}
+
+/**
+ * @returns {string[]}
+ */
 function dohTargets() {
   return [
     ...new Set(
@@ -104,10 +119,16 @@ function dohTargets() {
   ];
 }
 
+/** @returns {boolean} */
+function forceDnsActive() {
+  return Boolean(dohStatus.val?.force_dns_active);
+}
+
 /** @returns {string} */
 function upstreamSummary() {
   const targets = dohTargets();
   if (targets.length) return targets.join(', ');
+  if (forceDnsActive() && dohInstances.val.length) return instanceTargets().join(', ');
   if (forwards.val.length) return forwards.val.join(', ');
   if (peerdns.val) {
     return wanDns.val.length ? wanDns.val.join(', ') : t('dnsPage.ispDns');
@@ -116,14 +137,26 @@ function upstreamSummary() {
 }
 
 /**
- * @returns {{ kind: 'ok' | 'stopped' | 'notUsed' | 'none', targets: string[] }}
+ * @returns {{ kind: 'ok' | 'forced' | 'stopped' | 'notUsed' | 'none', targets: string[] }}
  */
 function dnsState() {
   const matches = dohMatches();
   const running = Boolean(dohStatus.val?.running);
+  const forced = forceDnsActive();
+
+  if (!running && (matches.length || forced)) {
+    return {
+      kind: 'stopped',
+      targets: matches.length ? dohTargets() : instanceTargets(),
+    };
+  }
 
   if (matches.length) {
-    return { kind: running ? 'ok' : 'stopped', targets: dohTargets() };
+    return { kind: 'ok', targets: dohTargets() };
+  }
+
+  if (forced) {
+    return { kind: 'forced', targets: instanceTargets() };
   }
 
   if (dohInstances.val.length) {
@@ -134,24 +167,27 @@ function dnsState() {
 }
 
 /**
- * @param {'ok' | 'stopped' | 'notUsed' | 'none'} kind
+ * @param {'ok' | 'forced' | 'stopped' | 'notUsed' | 'none'} kind
  * @returns {string}
  */
 function stateTitle(kind) {
-  if (kind === 'ok') return t('dnsPage.status.ok');
+  if (kind === 'ok' || kind === 'forced') return t('dnsPage.status.ok');
   if (kind === 'stopped') return t('dnsPage.status.stopped');
   if (kind === 'notUsed') return t('dnsPage.status.notUsed');
   return t('dnsPage.status.none');
 }
 
 /**
- * @param {'ok' | 'stopped' | 'notUsed' | 'none'} kind
+ * @param {'ok' | 'forced' | 'stopped' | 'notUsed' | 'none'} kind
  * @param {string[]} targets
  * @returns {string}
  */
 function stateDetail(kind, targets) {
   const upstream = upstreamSummary();
 
+  if (kind === 'forced') {
+    return t('dnsPage.status.forcedDetail', { targets: targets.join(', ') });
+  }
   if (kind === 'ok') return t('dnsPage.status.okDetail', { targets: targets.join(', ') });
   if (kind === 'stopped') return t('dnsPage.status.stoppedDetail', { targets: targets.join(', ') });
   if (kind === 'notUsed') return t('dnsPage.status.notUsedDetail', { upstream });
@@ -255,7 +291,12 @@ function step(label, value, state = '') {
 /** @returns {HTMLElement} */
 function statusBanner() {
   const state = dnsState();
-  const iconName = state.kind === 'ok' ? 'check' : state.kind === 'none' ? 'globe' : 'alert';
+  const iconName =
+    state.kind === 'ok' || state.kind === 'forced'
+      ? 'check'
+      : state.kind === 'none'
+        ? 'globe'
+        : 'alert';
 
   return section(
     { class: `dns-status ${state.kind}` },
@@ -271,24 +312,28 @@ function statusBanner() {
 /** @returns {HTMLElement} */
 function chainPanel() {
   const state = dnsState();
-  const usingDoh = state.targets.length > 0;
-  const upstreamLabel = usingDoh
-    ? t('dnsPage.doh')
-    : peerdns.val
-      ? t('dnsPage.ispDns')
-      : t('dnsPage.noUpstream');
+  const usingDoh = state.kind === 'ok' || state.kind === 'forced';
+  const upstreamLabel =
+    state.kind === 'forced'
+      ? t('dnsPage.dohForce')
+      : usingDoh
+        ? t('dnsPage.doh')
+        : peerdns.val
+          ? t('dnsPage.ispDns')
+          : t('dnsPage.noUpstream');
   const upstreamValue = usingDoh
     ? state.targets.join(', ')
     : peerdns.val
       ? wanDns.val.join(', ') || '—'
       : '—';
-  const upstreamState = usingDoh
-    ? state.kind === 'ok'
+  const upstreamState =
+    state.kind === 'ok' || state.kind === 'forced'
       ? 'active'
-      : 'warn'
-    : peerdns.val
-      ? 'neutral'
-      : 'warn';
+      : state.kind === 'stopped' || state.kind === 'notUsed'
+        ? 'warn'
+        : peerdns.val
+          ? 'neutral'
+          : 'warn';
 
   return section(
     { class: 'panel' },
@@ -311,7 +356,11 @@ function chainPanel() {
         span({ class: 'dns-arrow' }, '→'),
         step(upstreamLabel, upstreamValue, upstreamState),
         span({ class: 'dns-arrow' }, '→'),
-        step(t('dnsPage.chainInternet'), t('dnsPage.chainInternetValue'), upstreamState === 'active' ? 'active' : 'neutral'),
+        step(
+          t('dnsPage.chainInternet'),
+          t('dnsPage.chainInternetValue'),
+          upstreamState === 'active' ? 'active' : 'neutral',
+        ),
       ),
     ),
   );
@@ -350,7 +399,10 @@ function summaryPanel() {
         dd({ class: 'mono' }, () => (wanDns.val.length ? wanDns.val.join(', ') : '—')),
       ),
       p({ class: 'service-note' }, t('dnsPage.browserNote')),
-      state.kind === 'ok' ? null : p({ class: 'service-note' }, t('dnsPage.checkHint')),
+      p({ class: 'service-note' }, t('dnsPage.verifyHint')),
+      state.kind === 'ok' || state.kind === 'forced'
+        ? null
+        : p({ class: 'service-note' }, t('dnsPage.checkHint')),
     ),
   );
 }
@@ -419,3 +471,22 @@ export function dnsPage() {
           ),
   );
 }
+
+registerDiagnostics(
+  '/network/dns',
+  () => ({
+    error: error.val,
+    forwards: forwards.val,
+    peerdns: peerdns.val,
+    lan_address: lanAddress.val,
+    wan_dns: wanDns.val,
+    doh_instances: dohInstances.val,
+    doh_settings: dohSettings.val,
+    doh_status: dohStatus.val,
+    detected: dnsState(),
+  }),
+  () => {
+    const kind = dnsState().kind;
+    return Boolean(error.val) || kind === 'stopped' || kind === 'notUsed';
+  },
+);

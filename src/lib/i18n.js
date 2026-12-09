@@ -38,7 +38,7 @@ function detectLang() {
 /** @type {Record<Lang, Record<string, string>>} */
 const messages = {
   en: {
-    'brand.sub': 'router ui',
+    'brand.sub': 'OpenWrt UI',
 
     'nav.status': 'Status',
     'nav.services': 'Services',
@@ -56,6 +56,13 @@ const messages = {
     'topbar.sessionActive': 'Session active',
     'topbar.readOnly': 'Read-only',
     'topbar.readOnlyHint': 'mana only displays data. It never changes the router.',
+    'diagnostics.button': 'Diagnostics',
+    'diagnostics.title': 'Router diagnostics',
+    'diagnostics.hint':
+      'A configuration problem was detected. Copy this report and paste it into an AI agent. IPs, MACs, hostnames, domains, URLs, keys and names are replaced by stable tokens.',
+    'diagnostics.copy': 'Copy report',
+    'diagnostics.copied': 'Copied',
+    'diagnostics.copyError': 'Could not copy. Select the text manually.',
     'topbar.logout': 'Log out',
     'topbar.language': 'Language',
 
@@ -109,9 +116,6 @@ const messages = {
     'log.all': 'All',
     'log.newest': 'Newest first',
     'log.newestBottom': 'Newest at the bottom',
-    'log.enableLive': 'Enable real-time',
-    'log.pauseLive': 'Pause real-time',
-    'log.refreshNow': 'Refresh now',
     'log.showing': 'Showing {shown} of {total}',
     'log.updated': 'Updated {time}',
     'log.lines': 'Lines: {count}',
@@ -130,8 +134,8 @@ const messages = {
     'dashboard.wanTraffic': 'WAN traffic',
     'dashboard.rx': 'RX',
     'dashboard.tx': 'TX',
-    'dashboard.loadChart': 'CPU load',
-    'dashboard.loadChartSub': '1 and 5 minute averages',
+    'dashboard.loadChart': 'System load',
+    'dashboard.loadChartSub': '1 and 5 minute load average',
     'dashboard.load1': '1 min',
     'dashboard.load5': '5 min',
     'dashboard.memoryChart': 'Memory',
@@ -146,8 +150,9 @@ const messages = {
     'dashboard.offline': 'No link',
     'dashboard.interfaces': 'Interfaces',
     'dashboard.activeOf': '{active} of {total}',
-    'dashboard.load': 'Load',
-    'dashboard.loadSub': '1 min average',
+    'dashboard.load': 'Load average',
+    'dashboard.loadShort': 'Load avg',
+    'dashboard.loadSub': '1 min · runnable processes',
     'dashboard.memory': 'Memory',
     'dashboard.memorySub': '{used} of {total}',
     'dashboard.uptime': 'Uptime',
@@ -316,25 +321,31 @@ const messages = {
     'dnsPage.oneInstance': '1 instance',
     'dnsPage.browserNote':
       "The browser cannot read your computer's DNS; this shows the router's DNS path.",
+    'dnsPage.verifyHint':
+      'To verify from a LAN device, open dnsleaktest.com. If it shows your DoH provider, the router is using it.',
     'dnsPage.checkHint':
-      'If this looks wrong, check the dnsmasq forwards and the HTTPS-DNS-Proxy service.',
+      'I could not confirm that dnsmasq points to DoH. Check the dnsmasq forwards and the HTTPS-DNS-Proxy service.',
+    'dnsPage.dohForce': 'HTTPS-DNS-Proxy (Force DNS)',
     'dnsPage.status.ok': 'This router is using HTTPS-DNS-Proxy',
     'dnsPage.status.okDetail': 'dnsmasq forwards DNS queries to {targets}.',
+    'dnsPage.status.forcedDetail':
+      'DoH is running and Force DNS is redirecting DNS queries to {targets}.',
     'dnsPage.status.stopped': 'HTTPS-DNS-Proxy is configured but not running',
     'dnsPage.status.stoppedDetail':
       'dnsmasq points to {targets}, but the DoH service is inactive.',
-    'dnsPage.status.notUsed': 'HTTPS-DNS-Proxy is configured but not used',
+    'dnsPage.status.notUsed':
+      "I couldn't confirm that HTTPS-DNS-Proxy is being used",
     'dnsPage.status.notUsedDetail':
-      'dnsmasq is forwarding to {upstream}, not to the DoH service.',
+      'dnsmasq currently shows {upstream} as its upstream. Verify from a LAN device with dnsleaktest.com.',
     'dnsPage.status.none': 'HTTPS-DNS-Proxy is not configured',
     'dnsPage.status.noneDetail': 'This router is using {upstream}.',
     'dnsPage.forwards': 'DNS forwards',
     'dnsPage.add': 'Add',
     'dnsPage.placeholder': '127.0.0.1#5053 or /domain/',
     'dnsPage.empty': 'No forwards configured.',
-    'dnsPage.peerdns': 'Use DNS servers advertised by peer (ISP)',
+    'dnsPage.peerdns': 'WAN peer DNS',
     'dnsPage.peerdnsHelp':
-      'Keep it off so all DNS queries go through HTTPS-DNS-Proxy instead of the ISP.',
+      'If enabled, dnsmasq may use DNS servers advertised by the WAN. Read-only: mana only shows this setting.',
     'dnsPage.staged': 'DNS changes staged. Use Apply to activate them.',
     'dnsPage.doh': 'DNS over HTTPS (DoH) service',
     'fw.title': 'Firewall',
@@ -544,7 +555,7 @@ const messages = {
     'placeholder.chronyServer': 'time.example.net',
   },
   es: {
-    'brand.sub': 'panel del router',
+    'brand.sub': 'OpenWrt UI',
 
     'nav.status': 'Estado',
     'nav.services': 'Servicios',
@@ -562,6 +573,13 @@ const messages = {
     'topbar.sessionActive': 'Sesión activa',
     'topbar.readOnly': 'Solo lectura',
     'topbar.readOnlyHint': 'mana solo muestra datos. Nunca modifica el router.',
+    'diagnostics.button': 'Diagnóstico',
+    'diagnostics.title': 'Diagnóstico del router',
+    'diagnostics.hint':
+      'Se detectó un problema de configuración. Copiá este reporte y pegalo en un agente de IA. Las IPs, MACs, hostnames, dominios, URLs, claves y nombres se reemplazan por tokens estables.',
+    'diagnostics.copy': 'Copiar reporte',
+    'diagnostics.copied': 'Copiado',
+    'diagnostics.copyError': 'No se pudo copiar. Seleccioná el texto manualmente.',
     'topbar.logout': 'Salir',
     'topbar.language': 'Idioma',
 
@@ -615,9 +633,6 @@ const messages = {
     'log.all': 'Todas',
     'log.newest': 'Más recientes primero',
     'log.newestBottom': 'Lo nuevo abajo',
-    'log.enableLive': 'Activar tiempo real',
-    'log.pauseLive': 'Pausar tiempo real',
-    'log.refreshNow': 'Actualizar ahora',
     'log.showing': 'Mostrando {shown} de {total}',
     'log.updated': 'Actualizado {time}',
     'log.lines': 'Líneas: {count}',
@@ -636,8 +651,8 @@ const messages = {
     'dashboard.wanTraffic': 'Tráfico WAN',
     'dashboard.rx': 'RX',
     'dashboard.tx': 'TX',
-    'dashboard.loadChart': 'Carga de CPU',
-    'dashboard.loadChartSub': 'Promedios de 1 y 5 minutos',
+    'dashboard.loadChart': 'Carga del sistema',
+    'dashboard.loadChartSub': 'Promedio de carga de 1 y 5 minutos',
     'dashboard.load1': '1 min',
     'dashboard.load5': '5 min',
     'dashboard.memoryChart': 'Memoria',
@@ -652,8 +667,9 @@ const messages = {
     'dashboard.offline': 'Sin enlace',
     'dashboard.interfaces': 'Interfaces',
     'dashboard.activeOf': '{active} de {total}',
-    'dashboard.load': 'Carga',
-    'dashboard.loadSub': 'promedio de 1 min',
+    'dashboard.load': 'Carga promedio',
+    'dashboard.loadShort': 'Carga prom.',
+    'dashboard.loadSub': '1 min · procesos en ejecución',
     'dashboard.memory': 'Memoria',
     'dashboard.memorySub': '{used} de {total}',
     'dashboard.uptime': 'Encendido',
@@ -818,25 +834,31 @@ const messages = {
     'dnsPage.oneInstance': '1 instancia',
     'dnsPage.browserNote':
       'El navegador no puede leer el DNS de tu computadora; esto muestra la ruta DNS del router.',
+    'dnsPage.verifyHint':
+      'Para verificarlo desde un dispositivo de la LAN, abrí dnsleaktest.com. Si muestra tu proveedor DoH, el router lo está usando.',
     'dnsPage.checkHint':
-      'Si esto no parece correcto, revisá los forwards de dnsmasq y el servicio HTTPS-DNS-Proxy.',
+      'No pude confirmar que dnsmasq apunte al DoH. Revisá los forwards de dnsmasq y el servicio HTTPS-DNS-Proxy.',
+    'dnsPage.dohForce': 'HTTPS-DNS-Proxy (Forzar DNS)',
     'dnsPage.status.ok': 'Este router está usando HTTPS-DNS-Proxy',
     'dnsPage.status.okDetail': 'dnsmasq reenvía las consultas DNS a {targets}.',
+    'dnsPage.status.forcedDetail':
+      'DoH está activo y Force DNS está redirigiendo las consultas DNS a {targets}.',
     'dnsPage.status.stopped': 'HTTPS-DNS-Proxy está configurado pero no está activo',
     'dnsPage.status.stoppedDetail':
       'dnsmasq apunta a {targets}, pero el servicio DoH está inactivo.',
-    'dnsPage.status.notUsed': 'HTTPS-DNS-Proxy está configurado pero no se usa',
+    'dnsPage.status.notUsed':
+      'No pude confirmar que se esté usando HTTPS-DNS-Proxy',
     'dnsPage.status.notUsedDetail':
-      'dnsmasq reenvía a {upstream}, no al servicio DoH.',
+      'dnsmasq muestra {upstream} como upstream. Verificá desde un dispositivo de la LAN con dnsleaktest.com.',
     'dnsPage.status.none': 'HTTPS-DNS-Proxy no está configurado',
     'dnsPage.status.noneDetail': 'Este router está usando {upstream}.',
     'dnsPage.forwards': 'Forwards de DNS',
     'dnsPage.add': 'Agregar',
     'dnsPage.placeholder': '127.0.0.1#5053 o /dominio/',
     'dnsPage.empty': 'No hay forwards configurados.',
-    'dnsPage.peerdns': 'Usar los DNS anunciados por el ISP (WAN)',
+    'dnsPage.peerdns': 'DNS del peer WAN',
     'dnsPage.peerdnsHelp':
-      'Dejalo destildado para que todo el DNS pase por HTTPS-DNS-Proxy y no por el ISP.',
+      'Si está activado, dnsmasq puede usar los DNS anunciados por el WAN. Solo lectura: mana solo muestra esta configuración.',
     'dnsPage.staged': 'Cambios de DNS guardados. Usá Aplicar para activarlos.',
     'dnsPage.doh': 'Servicio DNS over HTTPS (DoH)',
     'dnsPage.openDoh': 'Abrir DoH',

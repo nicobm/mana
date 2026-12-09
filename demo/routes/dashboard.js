@@ -2,9 +2,9 @@ import van from '../vendor/van.js';
 import { lineChart } from '../components/chart.js';
 import { topology } from '../components/topology.js';
 import { icon } from '../components/icons.js';
-import { refreshControl } from '../components/refresh-control.js';
 import { aliases, loadAliases, saveAlias as persistAlias } from '../lib/aliases.js';
 import { clientsFromLeases, mergeClients, peersFromWireGuard } from '../lib/clients.js';
+import { registerDiagnostics } from '../lib/diagnostics.js';
 import { formatBytes, formatRate, formatUptime, percent } from '../lib/format.js';
 import { t } from '../lib/i18n.js';
 import { refreshMs } from '../lib/refresh.js';
@@ -281,14 +281,10 @@ function pageHead() {
           t('dashboard.subtitle'),
       ),
     ),
-    div(
-      { class: 'head-tools' },
-      refreshControl(),
-      span(
-        { class: 'live-pill' },
-        span({ class: 'dot' }),
-        () => t('dashboard.liveInterval', { seconds: refreshMs.val / 1000 }),
-      ),
+    span(
+      { class: 'live-pill' },
+      span({ class: 'dot' }),
+      () => t('dashboard.liveInterval', { seconds: refreshMs.val / 1000 }),
     ),
   );
 }
@@ -346,7 +342,7 @@ function tiles() {
     ),
     section(
       { class: 'tile' },
-      div({ class: 'tile-k' }, icon('system', 15), t('dashboard.load')),
+      div({ class: 'tile-k' }, icon('system', 15), t('dashboard.loadShort')),
       div({ class: 'tile-v mono' }, () => info.val?.load?.[0]?.toFixed(2) ?? '—'),
       div({ class: 'tile-sub' }, t('dashboard.loadSub')),
     ),
@@ -788,3 +784,17 @@ export function dashboard() {
           : content(),
   );
 }
+
+registerDiagnostics(
+  '/',
+  () => ({
+    error: error.val,
+    board: board.val,
+    system: systemConfig.val,
+    info: info.val,
+    interfaces: interfaces.val,
+    clients: mergeClients(wired.val, vpn.val),
+    aliases: aliases.val,
+  }),
+  () => Boolean(error.val),
+);

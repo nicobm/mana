@@ -136,7 +136,7 @@ in the browser.
 | Section | Page | What it shows |
 | --- | --- | --- |
 | Status | **Overview** | Router model, kernel, firmware, uptime, WAN address and gateway, LAN/WAN/WireGuard topology, CPU load, memory and WAN throughput charts, clients and interfaces. |
-| Status | **System Log** | Live kernel and service messages with severity labels, text search, severity filter and the same refresh control. |
+| Status | **System Log** | Live kernel and service messages with severity labels, text search and severity filter. |
 | Services | **Dynamic DNS** | Configured services, provider, public hostname, current IP, process state and last/verify/next update times. |
 | Services | **HTTPS-DNS-Proxy** | DoH instances, resolvers, bootstrap DNS, listen addresses/ports, force-DNS state and canary domains. |
 | Services | **WireGuard** | Interface address, listen port, public key, peer table with handshake and transfer counters, and existing client configs/QR codes. |
@@ -152,15 +152,25 @@ the alias and press **Enter**; **Escape** cancels. The alias is stored by MAC
 address in this browser's `localStorage`, so it is remembered the next time you
 open mana. It is never sent to the router.
 
+## Diagnostics
+
+When a page detects a configuration problem (for example DoH is configured but
+not used, a service is enabled but stopped, or a read fails), a **Diagnostics**
+button appears in the top bar. It collects that page's data, replaces IPs, MACs,
+hostnames, domains, URLs, keys and names with stable tokens, and opens a
+copyable report you can paste into an AI agent.
+
+The button stays hidden while the page looks healthy.
+
 ## Live data
 
-Overview, System Log, service status and DDNS status refresh at the interval
-selected in the page header. The minimum is **1 second**, the default is 10
-seconds, and the choice is remembered in the browser. The Overview keeps the
+Overview, System Log, WireGuard, service status and DDNS status refresh at the
+interval selected in the top bar. The minimum is **1 second**, the default is
+2 seconds, and the choice is remembered in the browser. The Overview keeps the
 last 30 samples for its CPU, memory and WAN throughput charts.
 
-WireGuard has the same refresh control. System Log keeps automatic refresh off
-by default; use its **Enable real-time** button to follow the same interval.
+System Log follows the same interval automatically and always opens with the
+newest entries at the bottom.
 
 ## Language, theme and session
 

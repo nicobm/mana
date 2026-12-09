@@ -1,7 +1,10 @@
 import van from '../vendor/van.js';
+import { diagnosticsButton, diagnosticsDialog } from './diagnostics.js';
 import { icon } from './icons.js';
 import { languageToggle } from './language-toggle.js';
+import { refreshControl } from './refresh-control.js';
 import { themeToggle } from './theme-toggle.js';
+import { diagnosticsAvailable } from '../lib/diagnostics.js';
 import { demoMode } from '../lib/demo.js';
 import { t } from '../lib/i18n.js';
 import { route } from '../lib/router.js';
@@ -120,6 +123,8 @@ function topbar(session, onLogout, onMenu) {
       span({ class: 'dot' }),
       demoMode ? t('topbar.demo') : t('topbar.sessionActive'),
     ),
+    () => (diagnosticsAvailable() ? diagnosticsButton() : null),
+    refreshControl({ compact: true }),
     languageToggle(),
     themeToggle(),
     div(
@@ -176,5 +181,6 @@ export function shell(session, onLogout, renderContent) {
       ),
       main({ class: 'content' }, renderContent),
     ),
+    diagnosticsDialog(),
   );
 }
