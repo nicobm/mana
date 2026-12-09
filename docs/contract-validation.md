@@ -23,7 +23,7 @@ Conclusion: the router matches the documented contract for an absent session.
 
 ## Pending authenticated validation
 
-`npm run validate` with `LUCI_USER`/`LUCI_PASS` in `.env`:
+`npm run validate` with `LUCI_USER`/`LUCI_PASS` in the environment:
 
 - login `POST /cgi-bin/luci/` with `luci_username`/`luci_password`;
 - `302` + `Set-Cookie: sysauth_http=<sid>; path=/cgi-bin/luci; SameSite=strict; HttpOnly`;

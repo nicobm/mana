@@ -4,42 +4,20 @@
  * form login, session, uci.get, batch and logout.
  *
  * Usage:
- *   LUCI_TARGET=http://<router-ip> LUCI_USER=root LUCI_PASS=... \
- *     node scripts/validate-contract.mjs
+ *   LUCI_USER=root LUCI_PASS=... node agent_tools/scripts/validate-contract.js
  *
- * It also reads .env if present. No dependencies.
+ * The router defaults to http://192.168.1.1; override with LUCI_TARGET.
+ * No dependencies.
  */
-
-import { readFileSync } from 'node:fs';
 
 const NULL_SID = '00000000000000000000000000000000';
 
-function loadDotEnv() {
-  try {
-    const text = readFileSync(new URL('../.env', import.meta.url), 'utf8');
-
-    for (const line of text.split(/\r?\n/)) {
-      const match = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/i);
-      if (!match) continue;
-
-      const value = match[2].replace(/^(['"])(.*)\1$/, '$2');
-      process.env[match[1]] ??= value;
-    }
-  } catch {
-    // .env is optional.
-  }
-}
-
-loadDotEnv();
-
-const target = (process.env.LUCI_TARGET ?? '').replace(/\/+$/, '');
+const target = (process.env.LUCI_TARGET || 'http://192.168.1.1').replace(/\/+$/, '');
 const user = process.env.LUCI_USER ?? '';
 const pass = process.env.LUCI_PASS ?? '';
 
-if (!target || !user || !pass) {
-  console.error(
-    'Set LUCI_TARGET, LUCI_USER and LUCI_PASS in .env or the environment (see .env.example).',
-  );
+if (!user || !pass) {
+  console.error('Set LUCI_USER and LUCI_PASS in the environment.');
   process.exit(2);
 }
 

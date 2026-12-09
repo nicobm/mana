@@ -22,7 +22,7 @@ Run `npm run demo:build` before the demo test if you changed app files.
 
 ## Node scripts
 
-`scripts/` contains the demo builder/server and the LuCI contract validator.
+`agent_tools/scripts/` contains the demo builder/server and the LuCI contract validator.
 
 ## Experiments
 

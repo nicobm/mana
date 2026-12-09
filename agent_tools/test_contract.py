@@ -31,11 +31,11 @@ LUCI = Path(os.environ.get("LUCI_SRC", Path.home() / "Proyectos" / "luci"))
 
 ACTIVE_JS = [
     ROOT / "src" / "app.js",
-    ROOT / "serve.mjs",
+    ROOT / "serve.js",
     *sorted((ROOT / "src" / "lib").glob("*.js")),
     *sorted((ROOT / "src" / "components").glob("*.js")),
     *sorted((ROOT / "src" / "routes").glob("*.js")),
-    *sorted((ROOT / "agent_tools" / "scripts").glob("*.mjs")),
+    *sorted((ROOT / "agent_tools" / "scripts").glob("*.js")),
 ]
 
 

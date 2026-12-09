@@ -12,5 +12,5 @@
     "types": []
   },
   "include": ["src/**/*.js"],
-  "exclude": ["agent_tools", "scripts", "src/vendor", "serve.mjs", "node_modules"]
+  "exclude": ["agent_tools", "src/vendor", "serve.js", "node_modules"]
 }

@@ -9,43 +9,21 @@
 import { createServer, request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = fileURLToPath(new URL('.', import.meta.url));
 const staticRoot = join(repoRoot, 'src');
-// Port 0 asks the OS for a free ephemeral port, so every `npm run mana` gets a
-// different one. Set PORT to pin a specific port.
-const port = process.env.PORT ? Number(process.env.PORT) : 0;
+// Fixed port by default so browser storage (client aliases) stays on the same
+// origin between runs. Override with PORT, or use PORT=0 for an ephemeral one.
+const port = process.env.PORT ? Number(process.env.PORT) : 5173;
 const host = process.env.HOST ?? '127.0.0.1';
 const openDemo = process.argv.includes('--demo');
 
-/**
- * @param {string} key
- * @returns {string | undefined}
- */
-function readDotEnv(key) {
-  try {
-    const text = readFileSync(join(repoRoot, '.env'), 'utf8');
-
-    for (const line of text.split(/\r?\n/)) {
-      const match = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/i);
-      if (!match) continue;
-      if (match[1] === key) return match[2].replace(/^(['"])(.*)\1$/, '$2');
-    }
-  } catch {
-    /* .env is optional */
-  }
-
-  return undefined;
-}
-
-const configuredTarget = process.env.LUCI_TARGET ?? readDotEnv('LUCI_TARGET');
-// OpenWrt's factory LAN address. Override with LUCI_TARGET in .env or the
-// environment when the router uses a different address.
-const target = configuredTarget ?? 'http://192.168.1.1';
+// OpenWrt's factory LAN address. Override with LUCI_TARGET only if the router
+// uses a different address.
+const target = process.env.LUCI_TARGET || 'http://192.168.1.1';
 
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -65,14 +43,6 @@ const types = {
  * @returns {void}
  */
 function proxyLuci(request, response, url) {
-  if (!target) {
-    response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
-    response.end(
-      'No LUCI_TARGET configured. Add LUCI_TARGET=http://<router-ip> to .env or use ?demo=1.',
-    );
-    return;
-  }
-
   const upstream = new URL(url.pathname + url.search, target);
   const requestModule = upstream.protocol === 'https:' ? httpsRequest : httpRequest;
   const headers = { ...request.headers, host: upstream.host };
@@ -150,7 +120,7 @@ const server = createServer(async (request, response) => {
 server.on('error', (error) => {
   if (error && error.code === 'EADDRINUSE') {
     console.error(
-      `Port ${port} is already in use. Run with PORT=<free port> npm run mana, or omit PORT to let mana pick a free one.`,
+      `Port ${port} is already in use. Stop the other process or run PORT=<free port> npm run mana.`,
     );
     process.exit(1);
   }
@@ -245,9 +215,7 @@ server.listen(port, host, () => {
 
   console.log(`mana: ${base}`);
   console.log(`Demo: ${demo}`);
-  console.log(
-    `LuCI proxy: ${target}${configuredTarget ? '' : ' (default; set LUCI_TARGET in .env to override)'}`,
-  );
+  console.log(`LuCI proxy: ${target}`);
 
   openBrowser(openDemo ? demo : base);
 });

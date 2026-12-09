@@ -3,7 +3,6 @@ dist/
 dist-demo/
 .env
 .env.*
-!.env.example
 *.log
 
 __pycache__/

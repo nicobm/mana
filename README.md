@@ -59,11 +59,12 @@ npm run mana
 `npm install` is not needed to run mana; it only installs TypeScript for
 `npm run check` and the tests.
 
-`npm run mana` opens the app in your default browser, for example
-<http://127.0.0.1:54321/>. The port is random on every run; the URL is also
-printed in the terminal. Sign in with the OpenWrt credentials. The default
-router address is `http://192.168.1.1`; if your router uses another address,
-create `.env` with `LUCI_TARGET=http://<router-ip>` and restart.
+`npm run mana` opens the app in your default browser at
+<http://127.0.0.1:5173/>. mana listens on port 5173 by default, so
+browser-local aliases stay on the same origin between runs. The URL is also
+printed in the terminal. Sign in with the OpenWrt credentials. mana proxies to
+OpenWrt's default `http://192.168.1.1`; if your router uses another address, run
+`LUCI_TARGET=http://<router-ip> npm run mana`.
 
 For the static demo, run `npm run manademo` (or add `?demo=1` to the URL).
 
@@ -77,17 +78,17 @@ The local server serves mana and proxies `/cgi-bin/luci` to the router. The
 router does **not** need mana installed, and the browser session/cookies are
 forwarded to it.
 
-If the router is at OpenWrt's default `192.168.1.1`, no `.env` is needed.
-Otherwise:
+mana proxies to OpenWrt's default `192.168.1.1`. If your router uses another
+address, run it with `LUCI_TARGET`:
 
 ```sh
-cp .env.example .env
-# edit LUCI_TARGET=http://<router-ip>
+LUCI_TARGET=http://<router-ip> npm run mana
 ```
 
-The port is chosen at random on every `npm run mana`; the terminal prints the
-exact URL (for example `mana: http://127.0.0.1:54321/`). To pin a port, run
-`PORT=5173 npm run mana`; if that one is busy, mana exits and asks for another.
+mana listens on port 5173 by default and prints the exact URL (for example
+`mana: http://127.0.0.1:5173/`). If the port is busy, stop the other process
+or run `PORT=<free port> npm run mana`; `PORT=0` picks a random free port
+(aliases will not persist across runs with a random port).
 
 - The computer must be on the router's LAN, or connected to its WireGuard.
 - If `xdg-open` is missing (containers, Toolbx), mana also tries
@@ -110,8 +111,7 @@ Outside the LAN, reach the router through WireGuard:
 4. The `vpn` zone drops input. In **Network → Firewall → Traffic Rules**, add:
    name `Allow-mana`, source `vpn`, destination `This device`, protocol `TCP`,
    port `80` (or `443` for HTTPS), action `ACCEPT`.
-5. Set `LUCI_TARGET` to the tunnel address (`http://10.8.0.1`) and restart
-   `npm run mana`.
+5. Run `LUCI_TARGET=http://10.8.0.1 npm run mana`.
 
 Do not expose LuCI or the local mana server directly to the internet.
 

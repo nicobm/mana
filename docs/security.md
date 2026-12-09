@@ -31,7 +31,7 @@ against your router before exposing it.
   - `/cgi-bin/luci/admin/logout`
 - It never calls the apply/confirm/revert controller, the package manager,
   `firstboot`, ttyd or any endpoint that changes the router.
-- The local dev server (`serve.mjs`) binds to `127.0.0.1` and optionally proxies
+- The local dev server (`serve.js`) binds to `127.0.0.1` and optionally proxies
   `/cgi-bin/luci` to `LUCI_TARGET`. It has a path-traversal guard.
 - No `eval`, `new Function`, `WebSocket`, `Worker`, `importScripts`,
   `XMLHttpRequest`, `child_process` or remote imports in the active code.
@@ -43,8 +43,8 @@ against your router before exposing it.
 - Login uses LuCI's form POST; the session cookie is `HttpOnly`.
 - The router password is not stored by the app. The password field lives in
   memory for the login request only.
-- `agent_tools/scripts/validate-contract.mjs` reads credentials from `.env` (gitignored) or
-  the environment. It does not print the password or the session cookie value.
+- `agent_tools/scripts/validate-contract.js` reads credentials from the
+  environment (`LUCI_USER`, `LUCI_PASS`). It does not print the password or the session cookie value.
 - Demo data is fictional and local (`?demo=1`).
 
 ## Changes and rollback
@@ -76,8 +76,8 @@ Only copy the active app:
 scp -r src/* root@<router-ip>:/www/mana/
 ```
 
-Do not copy `demo/`, `agent_tools/`, `node_modules/`, `.env`,
-`docs/`, `agent_tools/` or `serve.mjs` to the router.
+Do not copy `demo/`, `agent_tools/`, `node_modules/`, `docs/` or `serve.js`
+to the router.
 
 ## Known gaps
 

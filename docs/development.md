@@ -42,14 +42,16 @@ npm run mana
 ```
 
 - The normal way to run mana: `npm run mana` opens the app in your default
-  browser (for example <http://127.0.0.1:54321/>); the URL is also printed. The
-  port is random on every run. Set `MANA_NO_OPEN=1` to skip opening the
-  browser (headless or remote shells). The default proxy target is
-  `http://192.168.1.1`; put `LUCI_TARGET=http://<router-ip>` in `.env` only if
-  the router uses another address. The router needs only stock LuCI.
+  browser at <http://127.0.0.1:5173/>. mana listens on 5173 by default so
+  browser-local aliases keep the same origin between runs. The URL is also
+  printed. Set `MANA_NO_OPEN=1` to skip opening the browser (headless or
+  remote shells). The proxy target defaults to `http://192.168.1.1`; run with
+  `LUCI_TARGET=http://<router-ip>` only if the router uses another address. The
+  router needs only stock LuCI.
 - Bind to the LAN with `HOST=0.0.0.0 npm run mana` to open mana from another
   device.
-- To pin a port, run `PORT=5173 npm run mana`.
+- To use another port, run `PORT=<port> npm run mana`; `PORT=0` picks a random
+  free port.
 - Demo: `npm run manademo` opens mana in demo mode with synthetic data (zero
   router requests). You can also add `?demo=1` to any printed URL.
 - If `xdg-open` is missing (containers, Toolbx, Flatpak sessions), set
@@ -57,10 +59,9 @@ npm run mana
   `BROWSER="flatpak run <app-id>" npm run mana`. mana also tries
   `flatpak-spawn --host xdg-open` to reach the host session.
 - Type check: `npm run check` (TypeScript + JSDoc, no emit).
-- Contract validator: `npm run validate` (needs `LUCI_USER`/`LUCI_PASS` in
-  `.env`).
+- Contract validator: `LUCI_USER=root LUCI_PASS=... npm run validate`.
 
-The dev server (`serve.mjs`) binds to `127.0.0.1` and only proxies
+The dev server (`serve.js`) binds to `127.0.0.1` and only proxies
 `/cgi-bin/luci`.
 
 ## Tests
@@ -96,8 +97,8 @@ Persist after sysupgrade:
 echo /www/mana >> /etc/sysupgrade.conf
 ```
 
-Do not copy `demo/`, `agent_tools/`, `node_modules/`, `.env`,
-`docs/`, `agent_tools/` or `serve.mjs` to the router.
+Do not copy `demo/`, `agent_tools/`, `node_modules/`, `docs/` or `serve.js`
+to the router.
 
 ## Demo and GitHub Pages
 
