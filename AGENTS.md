@@ -4,31 +4,29 @@ These rules are mandatory for any agent working on mana.
 
 ## Read-only contract
 
-mana is a **read-only observability panel with one editable exception: client
-display aliases**. It displays router data and only persists the MAC → alias
-map; it never administers the router.
+mana is a **read-only observability panel**. It displays router data; it never
+administers the router.
 
-- Except for the alias map, never add `uci.set`, `uci.add`, `uci.delete`,
-  `uci.apply`, `uci.commit`, `uci.changes`, `rc.init`, `system.reboot`,
-  `file.exec`, `file.write`, `luci.setPassword`, package-manager calls,
-  `firstboot`, ttyd or any other mutating endpoint.
+- Never add `uci.set`, `uci.add`, `uci.delete`, `uci.apply`, `uci.commit`,
+  `uci.changes`, `rc.init`, `system.reboot`, `file.exec`, `file.write`,
+  `luci.setPassword`, package-manager calls, `firstboot`, ttyd or any other
+  mutating endpoint.
+- **mana never sets anything with UCI.** The only UCI call allowed is
+  `uci.get` to read configuration. There are no exceptions.
 - Never add a form that stages UCI changes, an Apply/Discard bar, an install or
   uninstall control, a reboot button, a firmware upload, a password form or a
   web terminal.
-- **Alias exception:** client aliases are stored in `/etc/config/mana`, keyed by
-  MAC address, so they survive reloads. Only `src/lib/aliases.js` may call
-  `uci.get`, `uci.set`, `uci.add`, `uci.commit`, `uci.apply` or `uci.confirm`,
-  and only for the `mana` config with `id` and `alias` options. Never touch any
-  other UCI config.
-- The only allowed router writes are the LuCI login form POST and the alias map.
-  Logout is a GET to `/cgi-bin/luci/admin/logout`.
+- Client display aliases are **browser-local only**. Store them in
+  `localStorage`, keyed by MAC address. Never write them to the router.
+- The only allowed router write is the LuCI login form POST. Logout is a GET to
+  `/cgi-bin/luci/admin/logout`.
 - New data must come from read-only sources: `uci.get`, `system.board`,
   `system.info`, `network.interface.dump`, `log.read`, `luci-rpc.*`, LuCI
   service status helpers, or `service.list`.
-- Apart from the alias exception, if a feature needs to modify the router, do
-  not implement it in mana. Document that it belongs to classic LuCI or SSH.
+- If a feature needs to modify the router, do not implement it in mana. Document
+  that it belongs to classic LuCI or SSH.
 - `npm test` enforces this contract and must keep failing on any mutating RPC
-  call outside `src/lib/aliases.js`.
+  call in the active source.
 - Do not re-add removed pages: Administration/password, Firmware/flash, Reboot,
   SSH/ttyd, package installation or the global changes system.
 
@@ -131,11 +129,10 @@ Do not add another hardcoded configuration value without an explicit request.
 2. Confirm the read-only contract:
 
    ```sh
-   git grep -nE "call\('(uci|rc|system|file|luci)', *'(set|add|delete|apply|commit|init|reboot|exec|write|setPassword)'|setInitAction|firstboot" -- src ':(exclude)src/lib/aliases.js'
+   git grep -nE "call\('(uci|rc|system|file|luci)', *'(set|add|delete|apply|commit|changes|init|reboot|exec|write|setPassword)'|setInitAction|firstboot" -- src
    ```
 
-   There must be no matches outside `aliases.js`. Then review the alias
-   exception: it must only touch `config: 'mana'` with `id` and `alias`.
+   There must be no matches. mana only reads from the router.
 
 3. Audit the working tree and staged files:
 

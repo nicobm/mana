@@ -38,7 +38,7 @@ function isWan(iface) {
 function parseForward(value) {
   let text = value.trim();
 
-  // dnsmasq domain-specific servers look like /example.com/1.1.1.1#53.
+  // dnsmasq domain-specific servers look like /example.com/203.0.113.1#53.
   const domain = text.match(/^\/[^/]*\/(.+)$/);
   if (domain) text = domain[1];
 

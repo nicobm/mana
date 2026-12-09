@@ -49,17 +49,15 @@ against your router before exposing it.
 
 ## Changes and rollback
 
-- mana is read-only except for client display aliases. There is no Apply bar,
-  no general-purpose UCI form and no rollback flow to protect.
-- Client aliases are written to `/etc/config/mana` and keyed by MAC address.
-  `src/lib/aliases.js` is the only file allowed to call `uci.set`, `uci.add`,
-  `uci.commit`, `uci.apply` or `uci.confirm`, and only for that config.
-- The only other router write is the LuCI login form POST. Logout is a GET to
+- mana is read-only. It never calls `uci.set`, `uci.add`, `uci.delete`,
+  `uci.apply`, `uci.commit` or `uci.changes`.
+- Client display aliases are browser-local only. They live in `localStorage`,
+  keyed by MAC address, and are never sent to the router.
+- The only router write is the LuCI login form POST. Logout is a GET to
   `/cgi-bin/luci/admin/logout`.
-- The contract test scans the active JavaScript and fails on any mutating call
-  outside `src/lib/aliases.js`, including `uci.set/add/delete/apply`, `rc.init`,
-  `system.reboot`, `file.exec/write`, `setPassword`, ttyd or
-  firmware/package-install calls.
+- The contract test scans the active JavaScript and fails on any mutating call,
+  including `uci.set/add/delete/apply/commit`, `rc.init`, `system.reboot`,
+  `file.exec/write`, `setPassword`, ttyd or firmware/package-install calls.
 
 ## Browser hardening
 

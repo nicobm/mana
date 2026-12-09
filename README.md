@@ -1,16 +1,15 @@
 # mana
 
-A modern, minimal, **read-only** web panel for OpenWrt routers, with one editable
-exception: client display aliases.
+A modern, minimal, **read-only** web panel for OpenWrt routers.
 
 mana replaces the noisy parts of the LuCI interface with a smaller, faster
 observability panel. It reads the router through the same LuCI ubus/UCI backend,
-never changes router configuration and never opens a terminal. The only thing
-you can edit is a client's display alias, stored by MAC in `/etc/config/mana`.
+never changes router configuration and never opens a terminal. **It never sets
+anything with UCI**; the only UCI call is `uci.get`.
 
 > **mana is a monitoring UI, not an administration UI.**
-> Every page is read-only except clicking a client name to save a display alias.
-> Use classic LuCI or SSH when you need to modify anything else.
+> Every page is read-only. Use classic LuCI or SSH when you need to modify
+> anything on the router.
 
 ## What read-only means
 
@@ -19,19 +18,20 @@ you can edit is a client's display alias, stored by MAC in `/etc/config/mana`.
 | Read router status, interfaces, clients and traffic | **Yes** |
 | Read UCI configuration (DoH, WireGuard, DDNS, firewall, etc.) | **Yes** |
 | Show live service status, logs and WireGuard handshakes | **Yes** |
-| Save client display aliases by MAC in `/etc/config/mana` | **Yes** |
-| Change any other UCI option or apply/discard changes | **No** |
+| Save client display aliases in this browser | **Yes, local only** |
+| Change any UCI option or apply/discard changes | **No** |
 | Start, stop, install or remove services and packages | **No** |
 | Change the router password | **No** |
 | Reboot, flash firmware or factory reset | **No** |
 | Open a web terminal or run shell commands | **No** |
 
 There is no Apply bar, no general-purpose config form and no embedded terminal.
-The only router writes are the LuCI login form POST and the client alias map.
+The only router write is the LuCI login form POST. Client aliases are stored in
+the browser, not on the router.
 
 ## Read-only by design
 
-Except for the client alias map, mana only calls read endpoints:
+mana only calls read endpoints:
 
 - `uci.get` to read configuration;
 - `system.board`, `system.info`, `network.interface.dump`, `log.read`;
@@ -39,9 +39,9 @@ Except for the client alias map, mana only calls read endpoints:
 - service status helpers from LuCI apps.
 
 It does **not** call `uci.set`, `uci.add`, `uci.delete`, `uci.apply`,
-`rc.init`, `system.reboot`, `file.exec`, `luci.setPassword`, the package
-manager, `firstboot` or ttyd, except in `src/lib/aliases.js` for the `mana`
-config. The contract test fails if any other mutating call appears.
+`uci.commit`, `uci.changes`, `rc.init`, `system.reboot`, `file.exec`,
+`luci.setPassword`, the package manager, `firstboot` or ttyd. The contract test
+fails if any mutating call appears.
 
 Password changes, firmware flashing, reboot, package installation and the web
 terminal were removed on purpose. Use classic LuCI or SSH for those operations.
@@ -149,8 +149,8 @@ in the browser.
 
 On **Overview → Clients**, click a client name to turn it into an input. Type
 the alias and press **Enter**; **Escape** cancels. The alias is stored by MAC
-address in `/etc/config/mana`, so it is remembered the next time you open mana.
-This is the only editable value in the app.
+address in this browser's `localStorage`, so it is remembered the next time you
+open mana. It is never sent to the router.
 
 ## Live data
 

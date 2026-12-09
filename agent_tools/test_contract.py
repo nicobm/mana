@@ -298,7 +298,7 @@ class ReadOnlyTests(unittest.TestCase):
         ]
 
         for path in ACTIVE_JS:
-            if path.name in ("i18n.js", "aliases.js"):
+            if path.name == "i18n.js":
                 continue
             source = read(path)
             for pattern in forbidden:
@@ -308,18 +308,13 @@ class ReadOnlyTests(unittest.TestCase):
                         f"mutating code found in {path.relative_to(ROOT)}",
                     )
 
-    def test_alias_writes_are_limited_to_mana_config(self) -> None:
+    def test_client_aliases_are_browser_local(self) -> None:
         source = read(ROOT / "src" / "lib" / "aliases.js")
-        methods = set(re.findall(r"call\('uci',\s*'([^']+)'", source))
 
-        self.assertTrue(methods)
-        self.assertLessEqual(methods, {"get", "set", "add", "commit", "apply", "confirm"})
-        self.assertIn("config: 'mana'", source)
-        self.assertIn("id", source)
-        self.assertIn("alias", source)
-        self.assertNotIn("config: 'network'", source)
-        self.assertNotIn("config: 'firewall'", source)
-        self.assertNotIn("config: 'dhcp'", source)
+        self.assertIn("localStorage", source)
+        self.assertIn("STORAGE_KEY", source)
+        self.assertNotIn("call(", source)
+        self.assertNotIn("uci", source)
 
     def test_no_terminal_firmware_or_password_routes(self) -> None:
         removed = ["admin.js", "flash.js", "reboot.js", "ssh.js"]

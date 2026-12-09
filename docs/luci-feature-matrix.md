@@ -57,13 +57,12 @@ Status legend:
 - **Firewall:** flow offloading, zones, forwarding, traffic rules and enabled
   state.
 
-## Editable exception
+## Local-only exception
 
 - **Client display aliases** on Overview → Clients. Click a name, type an alias
-  and press Enter. It is stored by MAC address in `/etc/config/mana` and
-  remembered on the next visit.
-- This is the only editable value. `src/lib/aliases.js` is the only file allowed
-  to write UCI, and only for the `mana` config.
+  and press Enter. It is stored by MAC address in this browser's `localStorage`
+  and remembered on the next visit.
+- It is never sent to the router. mana writes nothing to OpenWrt.
 
 ## Removed operations
 

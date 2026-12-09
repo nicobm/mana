@@ -132,10 +132,10 @@ preview and for browsing the repository.
   refresh (1 s minimum).
 - Dynamic DNS, HTTPS-DNS-Proxy, WireGuard peers/QR, AdBlock, Chrony sources,
   DNS forwards and Firewall zones/rules/forwarding/offloading.
-- Overview clients support one editable exception: a display alias stored by MAC
-  in `/etc/config/mana`.
-- All other pages are read-only. There is no staged UCI changes, Apply/Discard
-  bar, package install/remove, firmware flashing, reboot, password form or
-  terminal. Use classic LuCI or SSH for those operations.
+- Overview clients support one local-only exception: a display alias stored by
+  MAC in this browser's `localStorage`, never on the router.
+- All other pages are read-only. There is no UCI write, staged changes,
+  Apply/Discard bar, package install/remove, firmware flashing, reboot, password
+  form or terminal. Use classic LuCI or SSH for those operations.
 - Demo data starts like a fresh OpenWrt install and remains synthetic.
 
