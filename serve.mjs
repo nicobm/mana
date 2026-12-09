@@ -181,8 +181,8 @@ function browserOpeners() {
 }
 
 /**
- * Open a URL in the user's default browser. Best effort: it reports what it
- * tried and falls back to the next opener when one is missing or fails.
+ * Open a URL in the user's default browser. Best effort: try each opener in
+ * order and stay quiet. Use MANA_NO_OPEN=1 to disable it.
  * @param {string} url
  * @returns {void}
  */
@@ -194,9 +194,6 @@ function openBrowser(url) {
     !process.env.DISPLAY &&
     !process.env.WAYLAND_DISPLAY
   ) {
-    console.warn(
-      `mana: no graphical session (DISPLAY/WAYLAND_DISPLAY unset). Open ${url} manually.`,
-    );
     return;
   }
 
@@ -204,20 +201,14 @@ function openBrowser(url) {
 
   /** @param {number} index */
   const attempt = (index) => {
-    if (index >= openers.length) {
-      console.warn(
-        `mana: no browser opener worked. Open ${url} manually or set BROWSER="<command>".`,
-      );
-      return;
-    }
+    if (index >= openers.length) return;
 
     const [command, baseArgs] = openers[index];
-    const args = [...baseArgs, url];
     let child;
 
     try {
-      child = spawn(command, args, {
-        stdio: ['ignore', 'ignore', 'inherit'],
+      child = spawn(command, [...baseArgs, url], {
+        stdio: 'ignore',
         detached: true,
       });
     } catch {
@@ -230,23 +221,14 @@ function openBrowser(url) {
     child.once('spawn', () => {
       spawned = true;
       child.unref();
-      console.log(`mana: opening ${url} with ${command}`);
     });
 
-    child.once('error', (error) => {
-      if (spawned) return;
-      const reason =
-        error && 'code' in error ? String(error.code) : error.message;
-      console.warn(`mana: ${command} not available (${reason}).`);
-      attempt(index + 1);
+    child.once('error', () => {
+      if (!spawned) attempt(index + 1);
     });
 
     child.once('exit', (code) => {
-      if (!spawned || code === 0) return;
-      console.warn(
-        `mana: ${command} exited with code ${code}; trying another opener.`,
-      );
-      attempt(index + 1);
+      if (spawned && code !== 0) attempt(index + 1);
     });
   };
 
