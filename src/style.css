@@ -2574,3 +2574,7 @@ small {
   align-items: flex-start;
   gap: 2px;
 }
+
+.tile-v.ip {
+  font-size: 18px;
+}

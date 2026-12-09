@@ -159,7 +159,7 @@ function upstreamSummary() {
   if (forceDnsActive() && dohInstances.val.length) return instanceTargets().join(', ');
   if (forwards.val.length) return forwards.val.join(', ');
   if (peerdns.val) {
-    return wanDns.val.length ? wanDns.val.join(', ') : t('dnsPage.ispDns');
+    return wanDns.val.length ? wanDns.val.join(', ') : t('dnsPage.dns');
   }
   return t('dnsPage.noUpstream');
 }
@@ -353,7 +353,7 @@ function chainPanel() {
       : usingDoh
         ? t('dnsPage.doh')
         : peerdns.val
-          ? t('dnsPage.ispDns')
+          ? t('dnsPage.dns')
           : t('dnsPage.noUpstream');
   const upstreamValue = usingDoh
     ? state.targets.join(', ')
@@ -429,7 +429,7 @@ function summaryPanel() {
         }),
         dt(t('dnsPage.forceDns')),
         dd(() => (dohStatus.val?.force_dns_active ? t('common.yes') : t('common.no'))),
-        dt(t('dnsPage.ispDns')),
+        dt(t('dnsPage.dns')),
         dd({ class: 'mono' }, () => (wanDns.val.length ? wanDns.val.join(', ') : '—')),
       ),
       p({ class: 'service-note' }, t('dnsPage.browserNote')),

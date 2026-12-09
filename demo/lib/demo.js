@@ -412,6 +412,10 @@ function uci(config) {
   if (config === 'dhcp') {
     return {
       values: {
+        '@dnsmasq[0]': {
+          server: ['127.0.0.1#5053', '/example.com/'],
+          doh_server: '127.0.0.1#5053',
+        },
         lan: { ra: 'server', dhcpv6: 'server' },
       },
     };
@@ -583,6 +587,34 @@ export async function demoCall(object, method, params = {}) {
         force_dns_active: true,
         force_dns_ports: [53, 853],
       },
+    });
+  }
+  if (object === 'luci.dashboard.temperature' && method === 'read') {
+    return /** @type {T} */ ({
+      components: { cpu: 'CPU', soc: 'SoC' },
+      status: 'ok',
+      age_ms: 1200,
+      sensors: [
+        {
+          id: 'demo/cpu',
+          category: 'cpu',
+          priority: 3,
+          label: 'Demo CPU',
+          celsius: 44 + Math.random() * 18,
+        },
+        {
+          id: 'demo/soc',
+          category: 'soc',
+          priority: 1,
+          label: 'Demo SoC',
+          celsius: 40 + Math.random() * 16,
+        },
+      ],
+      id: 'demo',
+      now: Date.now(),
+      step: 10000,
+      slots: 30,
+      samples: [],
     });
   }
   if (object === 'luci.wireguard' && method === 'getWgInstances') {

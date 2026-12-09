@@ -50,6 +50,10 @@ const vpn = van.state(/** @type {import('../lib/clients.js').Client[]} */ ([]));
 const loading = van.state(false);
 const error = van.state('');
 const now = van.state(Date.now());
+const temperature = van.state(
+  /** @type {{ celsius: number, label: string } | null} */ (null),
+);
+const dnsCurrent = van.state(/** @type {string[]} */ ([]));
 const editingAlias = van.state('');
 const aliasDraft = van.state('');
 const aliasError = van.state('');
@@ -84,6 +88,70 @@ function primaryAddress(iface) {
   if (v6?.address) return v6.mask != null ? `${v6.address}/${v6.mask}` : v6.address;
 
   return '—';
+}
+
+/**
+ * @param {unknown} value
+ * @returns {string[]}
+ */
+function listValues(value) {
+  if (Array.isArray(value)) return value.map(String).filter(Boolean);
+  return value == null || value === '' ? [] : [String(value)];
+}
+
+/**
+ * @param {string} value
+ * @returns {boolean}
+ */
+function isUpstream(value) {
+  return !value.startsWith('/') && (value.includes('#') || /^[0-9a-f:.]+$/i.test(value));
+}
+
+/**
+ * @param {Record<string, any>} values
+ * @returns {string[]}
+ */
+function dnsmasqUpstreams(values) {
+  const servers = new Set();
+
+  for (const [key, value] of Object.entries(values)) {
+    if (key !== 'dnsmasq' && !key.startsWith('@dnsmasq')) continue;
+
+    for (const option of ['server', 'doh_server']) {
+      for (const item of listValues(value?.[option])) {
+        if (isUpstream(item)) servers.add(item);
+      }
+    }
+  }
+
+  return [...servers];
+}
+
+/**
+ * @returns {string}
+ */
+function wanAddress() {
+  const wan = findWan();
+  if (!wan) return '—';
+
+  const v4 = wan['ipv4-address']?.[0]?.address;
+  if (v4) return String(v4);
+
+  const v6 = wan['ipv6-address']?.[0]?.address;
+  return v6 ? String(v6) : '—';
+}
+
+/**
+ * @param {string} address
+ * @returns {'public' | 'private' | 'cgnat' | 'unknown'}
+ */
+function addressScope(address) {
+  if (!address || address === '—') return 'unknown';
+  if (!address.includes('.')) return 'public';
+
+  if (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(address)) return 'cgnat';
+  if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(address)) return 'private';
+  return 'public';
 }
 
 /**
@@ -211,15 +279,45 @@ async function loadDashboard() {
   error.val = '';
 
   try {
-    const [infoReply, dumpReply, configReply, timeReply] = await batch([
-      { object: 'system', method: 'info' },
-      { object: 'network.interface', method: 'dump' },
-      { object: 'uci', method: 'get', params: { config: 'system' } },
-      { object: 'luci', method: 'getUnixtime' },
+    const [replies, tempReply] = await Promise.all([
+      batch([
+        { object: 'system', method: 'info' },
+        { object: 'network.interface', method: 'dump' },
+        { object: 'uci', method: 'get', params: { config: 'system' } },
+        { object: 'luci', method: 'getUnixtime' },
+        { object: 'uci', method: 'get', params: { config: 'dhcp' } },
+      ]),
+      call('luci.dashboard.temperature', 'read', { since: 0, id: '' }).catch(
+        () => null,
+      ),
     ]);
+    const [infoReply, dumpReply, configReply, timeReply, dhcpReply] = replies;
 
     info.val = infoReply;
     interfaces.val = dumpReply?.interface ?? [];
+
+    const sensors = Array.isArray(tempReply?.sensors)
+      ? tempReply.sensors.filter(
+          (/** @type {any} */ sensor) => Number.isFinite(sensor?.celsius),
+        )
+      : [];
+    const preferred =
+      sensors.find((/** @type {any} */ sensor) => sensor.category === 'cpu') ??
+      sensors.find((/** @type {any} */ sensor) => sensor.category === 'soc') ??
+      sensors[0];
+
+    temperature.val = preferred
+      ? {
+          celsius: Number(preferred.celsius),
+          label: String(preferred.label ?? preferred.category ?? ''),
+        }
+      : null;
+
+    const upstreams = dnsmasqUpstreams(dhcpReply?.values ?? {});
+    const wanDns = Array.isArray(findWan()?.['dns-server'])
+      ? findWan()['dns-server'].map(String)
+      : [];
+    dnsCurrent.val = upstreams.length ? upstreams : wanDns;
 
     const values = configReply?.values ?? {};
     const systemSections = Object.values(values).filter(
@@ -343,12 +441,40 @@ function tiles() {
     { class: 'tiles' },
     section(
       { class: 'tile' },
-      div({ class: 'tile-k' }, icon('globe', 15), t('dashboard.internet')),
+      div({ class: 'tile-k' }, icon('globe', 15), t('dashboard.publicIp')),
+      div({ class: 'tile-v mono ip' }, () => wanAddress()),
       div(
-        { class: () => `tile-v ${findWan()?.up ? 'ok' : 'off'}` },
-        () => (findWan()?.up ? t('dashboard.online') : t('dashboard.offline')),
+        { class: 'tile-sub' },
+        () => {
+          const scope = addressScope(wanAddress());
+          const status = findWan()?.up
+            ? t('dashboard.online')
+            : t('dashboard.offline');
+          const label =
+            scope === 'cgnat'
+              ? t('dashboard.cgnat')
+              : scope === 'private'
+                ? t('dashboard.privateWan')
+                : scope === 'public'
+                  ? t('dashboard.wanIpv4')
+                  : t('dashboard.noWanIp');
+
+          return `${status} · ${label}`;
+        },
       ),
-      div({ class: 'tile-sub mono' }, () => primaryAddress(findWan())),
+    ),
+    section(
+      { class: 'tile' },
+      div({ class: 'tile-k' }, icon('network', 15), t('dashboard.dns')),
+      div({ class: 'tile-v mono ip' }, () => dnsCurrent.val[0] || '—'),
+      div(
+        { class: 'tile-sub' },
+        () => {
+          if (!dnsCurrent.val.length) return t('dashboard.dnsUnavailable');
+          if (dnsCurrent.val.length === 1) return t('dashboard.dnsCurrent');
+          return `+${dnsCurrent.val.length - 1} ${t('dashboard.more')}`;
+        },
+      ),
     ),
     section(
       { class: 'tile' },
@@ -403,6 +529,18 @@ function tiles() {
       div({ class: 'tile-v' }, () => formatUptime(uptime())),
       div({ class: 'tile-sub' }, t('dashboard.uptimeSub')),
     ),
+    section(
+      { class: 'tile' },
+      div({ class: 'tile-k' }, icon('temperature', 15), t('dashboard.temperature')),
+      div(
+        { class: 'tile-v' },
+        () => (temperature.val ? `${temperature.val.celsius.toFixed(1)} °C` : '—'),
+      ),
+      div(
+        { class: 'tile-sub' },
+        () => temperature.val?.label || t('dashboard.temperatureUnavailable'),
+      ),
+    ),
   );
 }
 
@@ -446,10 +584,8 @@ function routerPanel() {
         dd({ class: 'mono' }, () => board.val?.release?.target ?? '—'),
         dt(t('interfaces.gateway')),
         dd({ class: 'mono' }, () => wan()?.route?.[0]?.nexthop ?? wan()?.gateway ?? '—'),
-        dt(t('interfaces.dns')),
-        dd({ class: 'mono' }, () =>
-          (wan()?.['dns-server'] ?? []).join(', ') || '—',
-        ),
+        dt(t('dashboard.dns')),
+        dd({ class: 'mono' }, () => dnsCurrent.val.join(', ') || '—'),
         dt(t('dashboard.load')),
         dd(
           { class: 'mono' },
@@ -844,6 +980,8 @@ registerDiagnostics(
     interfaces: interfaces.val,
     clients: mergeClients(wired.val, vpn.val),
     aliases: aliases.val,
+    temperature: temperature.val,
+    dns: dnsCurrent.val,
   }),
   () => Boolean(error.val),
 );

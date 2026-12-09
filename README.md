@@ -191,6 +191,7 @@ newest entries at the bottom.
 ## More documentation
 
 - [Development, tests, deployment and demo](docs/development.md)
+- [Data sources: where every value comes from](docs/data-sources.md)
 - [Security and provenance](docs/security.md)
 - [Read-only feature matrix](docs/luci-feature-matrix.md)
 
