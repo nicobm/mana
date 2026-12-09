@@ -5,7 +5,8 @@
   "type": "module",
   "description": "A modern, minimal web interface for OpenWrt",
   "scripts": {
-    "dev": "node serve.mjs",
+    "mana": "node serve.mjs",
+    "manademo": "node serve.mjs --demo",
     "check": "tsc --noEmit",
     "validate": "node agent_tools/scripts/validate-contract.mjs",
     "test": "python3 -m unittest discover -s agent_tools -v",

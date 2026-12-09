@@ -8,6 +8,7 @@
 
 import { createServer, request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
+import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
@@ -15,10 +16,11 @@ import { fileURLToPath } from 'node:url';
 
 const repoRoot = fileURLToPath(new URL('.', import.meta.url));
 const staticRoot = join(repoRoot, 'src');
-// Port 0 asks the OS for a free ephemeral port, so every `npm run dev` gets a
+// Port 0 asks the OS for a free ephemeral port, so every `npm run mana` gets a
 // different one. Set PORT to pin a specific port.
 const port = process.env.PORT ? Number(process.env.PORT) : 0;
 const host = process.env.HOST ?? '127.0.0.1';
+const openDemo = process.argv.includes('--demo');
 
 /**
  * @param {string} key
@@ -148,21 +150,55 @@ const server = createServer(async (request, response) => {
 server.on('error', (error) => {
   if (error && error.code === 'EADDRINUSE') {
     console.error(
-      `Port ${port} is already in use. Run with PORT=<free port> npm run dev, or omit PORT to let mana pick a free one.`,
+      `Port ${port} is already in use. Run with PORT=<free port> npm run mana, or omit PORT to let mana pick a free one.`,
     );
     process.exit(1);
   }
   throw error;
 });
 
+/**
+ * Open a URL in the user's default browser. Best effort: if no opener is
+ * available (headless shell, CI), the server keeps running.
+ * @param {string} url
+ * @returns {void}
+ */
+function openBrowser(url) {
+  if (process.env.MANA_NO_OPEN === '1') return;
+
+  const command =
+    process.platform === 'darwin'
+      ? 'open'
+      : process.platform === 'win32'
+        ? 'cmd'
+        : 'xdg-open';
+  const args =
+    process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
+
+  try {
+    const child = spawn(command, args, { stdio: 'ignore', detached: true });
+    child.on('error', () => {
+      /* No opener: the URL is already printed. */
+    });
+    child.unref();
+  } catch {
+    /* No opener: the URL is already printed. */
+  }
+}
+
 server.listen(port, host, () => {
   const address = server.address();
   const boundPort =
     typeof address === 'object' && address ? address.port : port;
+  const openHost = host === '0.0.0.0' ? '127.0.0.1' : host;
+  const base = `http://${openHost}:${boundPort}/`;
+  const demo = `${base}?demo=1`;
 
-  console.log(`mana: http://${host}:${boundPort}/`);
-  console.log(`Demo: http://${host}:${boundPort}/?demo=1`);
+  console.log(`mana: ${base}`);
+  console.log(`Demo: ${demo}`);
   console.log(
     `LuCI proxy: ${target}${configuredTarget ? '' : ' (default; set LUCI_TARGET in .env to override)'}`,
   );
+
+  openBrowser(openDemo ? demo : base);
 });

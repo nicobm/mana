@@ -55,6 +55,13 @@ function instanceRows() {
       td({ class: 'mono' }, instance.listenPort || '—'),
       td(
         span(
+          { class: `badge ${instance.enabled ? 'ok' : 'off'}` },
+          span({ class: 'dot' }),
+          instance.enabled ? t('common.active') : t('common.inactive'),
+        ),
+      ),
+      td(
+        span(
           { class: `badge ${dohStatus.val?.running ? 'ok' : 'off'}` },
           span({ class: 'dot' }),
           dohStatus.val?.running ? t('doh.status.active') : t('doh.status.stopped'),
@@ -102,6 +109,13 @@ function pageContent() {
                         })
                       : '—',
                   ),
+                  dt(t('doh.instances')),
+                  dd(() => String(dohInstances.val.length)),
+                  dt(t('doh.enabledCount')),
+                  dd(
+                    () =>
+                      `${dohInstances.val.filter((instance) => instance.enabled).length} / ${dohInstances.val.length}`,
+                  ),
                 ),
               ),
             ),
@@ -121,6 +135,7 @@ function pageContent() {
                       th(t('doh.bootstrap')),
                       th(t('doh.listenAddr')),
                       th(t('doh.listenPort')),
+                      th(t('field.enabled')),
                       th(t('dashboard.state')),
                     ),
                   ),

@@ -13,6 +13,7 @@ export const DOH_CONFIG = 'https-dns-proxy';
  * @property {string} bootstrap
  * @property {string} listenAddr
  * @property {string} listenPort
+ * @property {boolean} enabled
  *
  * @typedef {object} DohSettings
  * @property {boolean} forceDns
@@ -153,6 +154,7 @@ export async function loadDoh() {
         bootstrap: entry.bootstrap,
         listenAddr: '127.0.0.1',
         listenPort: String(5053 + index),
+        enabled: Math.random() > 0.2,
       }));
       dohStatus.val = {
         enabled: true,
@@ -188,6 +190,7 @@ export async function loadDoh() {
           bootstrap: text(instance.bootstrap_dns),
           listenAddr: text(instance.listen_addr),
           listenPort: text(instance.listen_port),
+          enabled: !truthy(instance.disabled),
         };
       });
 

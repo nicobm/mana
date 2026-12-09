@@ -19,9 +19,6 @@ const {
   tr,
   th,
   td,
-  dl,
-  dt,
-  dd,
 } = van.tags;
 
 const DEMO_ZONES = [
@@ -42,7 +39,6 @@ const DEMO_RULES = [
 
 const zones = van.state([...DEMO_ZONES]);
 const rules = van.state([...DEMO_RULES]);
-const offloading = van.state('none');
 const loading = van.state(false);
 const loaded = van.state(false);
 const error = van.state('');
@@ -68,28 +64,6 @@ async function load() {
     const reply = await call('uci', 'get', { config: 'firewall' });
     const values = reply?.values ?? {};
     const entries = Object.entries(values);
-
-    const defaults = entries.find(
-      ([key, value]) =>
-        key === 'defaults' ||
-        key.startsWith('@defaults') ||
-        (value &&
-          typeof value === 'object' &&
-          ('flow_offloading' in value || 'flow_offloading_hw' in value)),
-    );
-    if (defaults) {
-      const value = /** @type {any} */ (defaults[1]);
-      const hardware =
-        value.flow_offloading_hw === '1' ||
-        value.flow_offloading_hw === true ||
-        value.flow_offloading_hw === 'true';
-      const software =
-        value.flow_offloading === '1' ||
-        value.flow_offloading === true ||
-        value.flow_offloading === 'true';
-
-      offloading.val = hardware ? 'hardware' : software ? 'software' : 'none';
-    }
 
     zones.val = entries
       .filter(([key, value]) => key.startsWith('@zone') || (value && value.name && value.input))
@@ -130,13 +104,6 @@ async function load() {
   }
 }
 
-/** @param {string} value @returns {string} */
-function offloadingLabel(value) {
-  if (value === 'hardware') return t('fw.hardware');
-  if (value === 'software') return t('fw.software');
-  return t('fw.none');
-}
-
 /** @returns {HTMLElement} */
 function pageContent() {
   return div(
@@ -148,24 +115,6 @@ function pageContent() {
       error.val
         ? div({ class: 'alert', role: 'alert' }, icon('alert', 16), span(error.val))
         : null,
-    section(
-      { class: 'panel' },
-      div({ class: 'panel-h' }, h2(t('fw.offloading'))),
-      div(
-        { class: 'panel-b' },
-        dl(
-          { class: 'kv' },
-          dt(t('fw.type')),
-          dd(
-            span(
-              { class: `badge ${offloading.val === 'none' ? 'neutral' : 'ok'}` },
-              span({ class: 'dot' }),
-              () => offloadingLabel(offloading.val),
-            ),
-          ),
-        ),
-      ),
-    ),
     section(
       { class: 'panel' },
       div(
@@ -274,7 +223,6 @@ registerDiagnostics(
   '/network/firewall',
   () => ({
     error: error.val,
-    offloading: offloading.val,
     zones: zones.val,
     rules: rules.val,
   }),

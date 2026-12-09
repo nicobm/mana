@@ -19,7 +19,7 @@ const STATUS_NAV = [
 ];
 
 const NETWORK_NAV = [
-  { path: '/network/dns', label: 'dnsPage.title', icon: 'globe' },
+  { path: '/network', label: 'network.title', icon: 'network' },
   { path: '/network/firewall', label: 'fw.title', icon: 'firewall' },
 ];
 
@@ -33,8 +33,7 @@ function navLink(item, closeMenu) {
     {
       href: `#${item.path}`,
       class: () => {
-        const activePath = route.val === '/network' ? '/network/dns' : route.val;
-        return `nav-link${activePath === item.path ? ' active' : ''}`;
+        return `nav-link${route.val === item.path ? ' active' : ''}`;
       },
       onclick: closeMenu,
     },

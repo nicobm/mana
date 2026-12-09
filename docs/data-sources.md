@@ -29,8 +29,12 @@ There are no `uci.set`, `uci.add`, `uci.delete`, `uci.apply`, `uci.commit`,
 
 ## Overview
 
-- **Tiles**: Internet/WAN, public IP, DNS, interfaces, load, memory, WAN traffic,
-  uptime and temperature.
+- **Tiles**: public/WAN IP, DNS, DoH, connected interfaces, load average,
+  memory, WAN traffic, uptime and temperature when the router exposes a sensor.
+- **Router details**: model, hostname, local time, timezone, system, kernel,
+  firmware, platform, gateway, DNS, load, memory, active AdBlock lists, blocked
+  domain count, WireGuard state, DDNS domain and state, NTS server and the
+  flow offloading type.
 - **Topology**: router, LAN clients (DHCP leases), WireGuard peers and the local
   aliases. Addresses and names come from the sources above.
 - **Charts**: bounded history of `system.info` load/memory and WAN interface
@@ -88,33 +92,31 @@ There are no `uci.set`, `uci.add`, `uci.delete`, `uci.apply`, `uci.commit`,
 
 ## Network
 
-### DNS
+### Connections
 
 | Field | Source |
 | --- | --- |
-| dnsmasq forwards | `uci.get dhcp` (`server`, `doh_server`, `doh_backup_server`) |
-| WAN peer DNS | `uci.get network` (`wan.peerdns`) |
-| LAN DNS address | `network.interface.dump` |
-| WAN DNS servers | `network.interface.dump` (`dns-server`) |
-| DoH status and Force DNS | `luci.https-dns-proxy.getInitStatus` |
-| DoH instances and ports | `uci.get https-dns-proxy` |
+| Interfaces, addresses and counters | `network.interface.dump` |
+| Routes | `network.interface.dump` (`route`, `route6`) |
+| Active connections | `luci.getConntrackList` |
+| Clients | `luci-rpc.getDHCPLeases` and `luci.wireguard.getWgInstances` |
 
-The page shows the DNS path as:
+The page lists the kernel routes, the top 100 conntrack flows by traffic, the
+interfaces and the connected clients. Everything is read-only.
 
-```text
-Devices -> Router DNS -> dnsmasq upstream / DoH -> Internet
-```
-
-If dnsmasq forwards to a loopback address without a matching DoH instance,
-mana shows a warning. It does not change any configuration.
+The former DNS page was removed from this section: the Overview shows the DNS
+the router currently uses, and **Services → HTTPS-DNS-Proxy** shows the DoH
+instances.
 
 ### Firewall
 
 | Field | Source |
 | --- | --- |
-| Flow offloading | `uci.get firewall` (`flow_offloading`, `flow_offloading_hw`) |
 | Zones | `uci.get firewall` (`input`, `output`, `forward`, `masq`, `mtu_fix`, `network`) |
 | Traffic rules | `uci.get firewall` (`name`, `src`, `dest`, `proto`, `dest_port`, `target`, `enabled`) |
+
+Flow offloading is summarized on the Overview; it is read there from
+`uci.get firewall` (`flow_offloading`, `flow_offloading_hw`).
 
 ## System Log
 
@@ -164,6 +166,6 @@ mana shows a warning. It does not change any configuration.
 | `src/lib/system-log.js` | `log.read` parsing and bounded log state. |
 | `src/lib/diagnostics.js` | Page registry, report builder and obfuscation. |
 | `src/lib/aliases.js` | Browser-local aliases only. |
-| `src/routes/dashboard.js` | Overview tiles, topology, clients, charts and system data. |
-| `src/routes/network-dns.js` | DNS path, dnsmasq forwards and DoH correlation. |
-| `src/routes/firewall.js` | Firewall zones, rules and offloading. |
+| `src/routes/dashboard.js` | Overview tiles, router details, topology, clients, charts and system data. |
+| `src/routes/network-connections.js` | Routes, conntrack flows, interfaces and clients. |
+| `src/routes/firewall.js` | Firewall zones and traffic rules. |

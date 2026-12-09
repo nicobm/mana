@@ -53,19 +53,19 @@ Requires Node.js 20 or newer. Nothing is installed on the router.
 ```sh
 git clone https://github.com/nicobm/mana.git
 cd mana
-npm run dev
+npm run mana
 ```
 
 `npm install` is not needed to run mana; it only installs TypeScript for
 `npm run check` and the tests.
 
-`npm run dev` prints the URL to open, for example
-<http://127.0.0.1:54321/>. The port is random on every run, so copy the URL from
-the terminal. Sign in with the OpenWrt credentials. The default router address
-is `http://192.168.1.1`; if your router uses another address, create `.env`
-with `LUCI_TARGET=http://<router-ip>` and restart.
+`npm run mana` opens the app in your default browser, for example
+<http://127.0.0.1:54321/>. The port is random on every run; the URL is also
+printed in the terminal. Sign in with the OpenWrt credentials. The default
+router address is `http://192.168.1.1`; if your router uses another address,
+create `.env` with `LUCI_TARGET=http://<router-ip>` and restart.
 
-For the static demo, open the printed URL with `?demo=1` instead.
+For the static demo, run `npm run manademo` (or add `?demo=1` to the URL).
 
 ## Run mana from your computer
 
@@ -85,12 +85,12 @@ cp .env.example .env
 # edit LUCI_TARGET=http://<router-ip>
 ```
 
-The port is chosen at random on every `npm run dev`; the terminal prints the
+The port is chosen at random on every `npm run mana`; the terminal prints the
 exact URL (for example `mana: http://127.0.0.1:54321/`). To pin a port, run
-`PORT=5173 npm run dev`; if that one is busy, mana exits and asks for another.
+`PORT=5173 npm run mana`; if that one is busy, mana exits and asks for another.
 
 - The computer must be on the router's LAN, or connected to its WireGuard.
-- To use mana from another device on the LAN, run `HOST=0.0.0.0 npm run dev`
+- To use mana from another device on the LAN, run `HOST=0.0.0.0 npm run mana`
   and open the computer's LAN address.
 - The local server must stay running while you use mana.
 - For a remote router, set `LUCI_TARGET` to an address reachable through the
@@ -108,7 +108,7 @@ Outside the LAN, reach the router through WireGuard:
    name `Allow-mana`, source `vpn`, destination `This device`, protocol `TCP`,
    port `80` (or `443` for HTTPS), action `ACCEPT`.
 5. Set `LUCI_TARGET` to the tunnel address (`http://10.8.0.1`) and restart
-   `npm run dev`.
+   `npm run mana`.
 
 Do not expose LuCI or the local mana server directly to the internet.
 
@@ -135,15 +135,15 @@ in the browser.
 
 | Section | Page | What it shows |
 | --- | --- | --- |
-| Status | **Overview** | Router model, kernel, firmware, uptime, WAN address and gateway, LAN/WAN/WireGuard topology, CPU load, memory and WAN throughput charts, clients and interfaces. |
+| Status | **Overview** | Public/WAN IP, DNS, DoH, interfaces, load, memory, WAN traffic, uptime, temperature (when available), router details (AdBlock, WireGuard, DDNS, NTS, offloading), topology, clients and charts. |
 | Status | **System Log** | Live kernel and service messages with severity labels, text search and severity filter. |
-| Services | **Dynamic DNS** | Configured services, provider, public hostname, current IP, process state and last/verify/next update times. |
-| Services | **HTTPS-DNS-Proxy** | DoH instances, resolvers, bootstrap DNS, listen addresses/ports, force-DNS state and canary domains. |
-| Services | **WireGuard** | Interface address, listen port, public key, peer table with handshake and transfer counters, and existing client configs/QR codes. |
-| Services | **AdBlock-Fast** | Service state, blocked-domain count, filter lists with sizes and the allowed/blocked domain lists. |
-| Services | **Chrony-NTS** | Time-sync status, sysntpd state, NTP sources and their iburst/NTS/prefer flags. |
-| Network | **DNS** | dnsmasq forwards and the WAN peer-DNS setting. |
-| Network | **Firewall** | Zones, forwarding, traffic rules and flow-offloading state. |
+| Services | **Dynamic DNS** | Configured services, provider, public hostname, current IP, IP source, check/force interval, process state and last/verify/next update times. |
+| Services | **HTTPS-DNS-Proxy** | DoH instances, resolvers, bootstrap DNS, listen addresses/ports, enabled state, force-DNS state and canary domains. |
+| Services | **WireGuard** | Interface address, listen port, public key, peer table with keepalive, handshake and transfer counters, and existing client configs/QR codes. |
+| Services | **AdBlock-Fast** | Service state, blocked-domain count, active/custom lists and the allowed/blocked domain lists. |
+| Services | **Chrony-NTS** | Time-sync status, sysntpd state, NTP sources with type and their iburst/NTS/prefer flags, NTS and preferred server. |
+| Network | **Connections** | Kernel routes, top conntrack flows, interfaces and connected clients. |
+| Network | **Firewall** | Zones, forwarding and traffic rules. |
 
 ## Client aliases
 

@@ -17,7 +17,7 @@ import { t } from '../lib/i18n.js';
 import { route } from '../lib/router.js';
 import { serviceById } from '../lib/services.js';
 
-const { div, section, h2, p, span, b, small, table, thead, tbody, tr, th, td, dl, dt, dd } = van.tags;
+const { div, section, h2, p, span, b, table, thead, tbody, tr, th, td, dl, dt, dd } = van.tags;
 
 const CHRONY = /** @type {import('../lib/services.js').Service} */ (serviceById('chrony'));
 
@@ -41,13 +41,8 @@ function sourceRows() {
 
   return chronySources.val.map((source) =>
     tr(
-      td(
-        div(
-          { class: 'list-name' },
-          b({ class: 'mono' }, source.hostname),
-          small(t(`chrony.${source.type}`)),
-        ),
-      ),
+      td(b({ class: 'mono' }, source.hostname)),
+      td(t(`chrony.${source.type}`)),
       td(
         span(
           { class: `badge ${source.enabled ? 'ok' : 'off'}` },
@@ -94,6 +89,25 @@ function pageContent() {
                   dd(() =>
                     String(chronySources.val.filter((source) => source.nts).length),
                   ),
+                  dt(t('chrony.ntsServer')),
+                  dd({ class: 'mono' }, () => {
+                    const source = chronySources.val.find(
+                      (item) => item.enabled && item.nts,
+                    );
+                    return source?.hostname || '—';
+                  }),
+                  dt(t('chrony.preferred')),
+                  dd({ class: 'mono' }, () => {
+                    const source =
+                      chronySources.val.find((item) => item.enabled && item.prefer) ??
+                      chronySources.val.find((item) => item.enabled);
+                    return source?.hostname || '—';
+                  }),
+                  dt(t('chrony.enabledCount')),
+                  dd(
+                    () =>
+                      `${chronySources.val.filter((source) => source.enabled).length} / ${chronySources.val.length}`,
+                  ),
                 ),
                 p({ class: 'service-note' }, t('chrony.sysntpdNote')),
               ),
@@ -112,6 +126,7 @@ function pageContent() {
                   thead(
                     tr(
                       th(t('chrony.hostname')),
+                      th(t('chrony.type')),
                       th(t('field.enabled')),
                       th(t('chrony.iburst')),
                       th(t('chrony.nts')),

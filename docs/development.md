@@ -38,19 +38,20 @@ docs/               contract validation, feature matrix, security
 
 ```sh
 npm install
-npm run dev
+npm run mana
 ```
 
-- The normal way to run mana: `npm run dev`, then open the URL it prints (for
-  example <http://127.0.0.1:54321/>). The port is random on every run. The
-  default proxy target is `http://192.168.1.1`; put
-  `LUCI_TARGET=http://<router-ip>` in `.env` only if the router uses another
-  address. The router needs only stock LuCI.
-- Bind to the LAN with `HOST=0.0.0.0 npm run dev` to open mana from another
+- The normal way to run mana: `npm run mana` opens the app in your default
+  browser (for example <http://127.0.0.1:54321/>); the URL is also printed. The
+  port is random on every run. Set `MANA_NO_OPEN=1` to skip opening the
+  browser (headless or remote shells). The default proxy target is
+  `http://192.168.1.1`; put `LUCI_TARGET=http://<router-ip>` in `.env` only if
+  the router uses another address. The router needs only stock LuCI.
+- Bind to the LAN with `HOST=0.0.0.0 npm run mana` to open mana from another
   device.
-- To pin a port, run `PORT=5173 npm run dev`.
-- Demo with the dev proxy: add `?demo=1` to the printed URL — fake ER605, zero
-  router requests.
+- To pin a port, run `PORT=5173 npm run mana`.
+- Demo: `npm run manademo` opens mana in demo mode with synthetic data (zero
+  router requests). You can also add `?demo=1` to any printed URL.
 - Type check: `npm run check` (TypeScript + JSDoc, no emit).
 - Contract validator: `npm run validate` (needs `LUCI_USER`/`LUCI_PASS` in
   `.env`).
@@ -103,6 +104,9 @@ talks to a router.
 npm run demo:build
 npm run demo:serve   # http://127.0.0.1:5175/
 ```
+
+`npm run manademo` instead starts the live app in demo mode (served from
+`src/`, no router requests).
 
 Publish the **`demo/` directory as the site root** with the included workflow
 (`.github/workflows/pages.yml`):

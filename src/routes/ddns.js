@@ -36,7 +36,7 @@ function subscribeHeartbeat() {
 /** @returns {HTMLElement[]} */
 function serviceRows() {
   if (!ddnsServices.val.length) {
-    return [tr(td({ colspan: 5 }, p({ class: 'muted' }, t('ddns.empty'))))];
+    return [tr(td({ colspan: 7 }, p({ class: 'muted' }, t('ddns.empty'))))];
   }
 
   return ddnsServices.val.map((service) => {
@@ -48,13 +48,24 @@ function serviceRows() {
       : service.enabled
         ? t('ddns.notRunning')
         : t('common.inactive');
+    const flags = [
+      service.useHttps ? 'HTTPS' : '',
+      service.useIpv6 ? 'IPv6' : '',
+    ].filter(Boolean);
+    const source = service.ipNetwork || service.iface || service.ipSource || '—';
+    const interval = [service.checkInterval, service.checkUnit]
+      .filter(Boolean)
+      .join(' ') || '—';
+    const force = [service.forceInterval, service.forceUnit]
+      .filter(Boolean)
+      .join(' ');
 
     return tr(
       td(
         div(
           { class: 'list-name' },
           b(service.lookupHost || service.key),
-          small({ class: 'mono' }, service.serviceName),
+          small({ class: 'mono' }, flags.join(' · ') || service.serviceName),
         ),
       ),
       td(
@@ -62,6 +73,20 @@ function serviceRows() {
           { class: 'list-name' },
           b({ class: 'mono' }, status?.ip || t('ddns.noData')),
           small({ class: 'mono' }, service.domain || '—'),
+        ),
+      ),
+      td(
+        div(
+          { class: 'list-name' },
+          b({ class: 'mono' }, source),
+          small({ class: 'mono' }, service.ipSource || ''),
+        ),
+      ),
+      td(
+        div(
+          { class: 'list-name' },
+          b({ class: 'mono' }, interval),
+          small({ class: 'mono' }, force ? `force ${force}` : ''),
         ),
       ),
       td(
@@ -125,6 +150,8 @@ function pageContent() {
                   tr(
                     th(t('ddns.colName')),
                     th(t('ddns.colHost')),
+                    th(t('ddns.colSource')),
+                    th(t('ddns.colInterval')),
                     th(t('ddns.colStatus')),
                     th(t('field.enabled')),
                     th(t('ddns.colUpdates')),

@@ -2,9 +2,13 @@ import van from '../vendor/van.js';
 import { lineChart } from '../components/chart.js';
 import { topology } from '../components/topology.js';
 import { icon } from '../components/icons.js';
+import { adblockLists, adblockStatus, loadAdblock } from '../lib/adblock.js';
 import { aliases, loadAliases, saveAlias as persistAlias } from '../lib/aliases.js';
+import { chronySources, loadChrony } from '../lib/chrony.js';
 import { clientsFromLeases, mergeClients, peersFromWireGuard } from '../lib/clients.js';
+import { ddnsServices, ddnsStatus, loadDdns } from '../lib/ddns.js';
 import { registerDiagnostics } from '../lib/diagnostics.js';
+import { dohInstances, dohStatus, loadDoh } from '../lib/doh.js';
 import {
   formatBytes,
   formatLastSeen,
@@ -13,11 +17,17 @@ import {
   formatUptime,
   percent,
 } from '../lib/format.js';
-import { t } from '../lib/i18n.js';
+import { lang, t } from '../lib/i18n.js';
 import { refreshMs } from '../lib/refresh.js';
 import { batch, call } from '../lib/rpc.js';
 import { route } from '../lib/router.js';
 import { board } from '../lib/system.js';
+import {
+  loadWireguard,
+  peerOnline,
+  wgInterface,
+  wgPeers,
+} from '../lib/wireguard.js';
 
 const {
   div,
@@ -54,6 +64,7 @@ const temperature = van.state(
   /** @type {{ celsius: number, label: string } | null} */ (null),
 );
 const dnsCurrent = van.state(/** @type {string[]} */ ([]));
+const offloading = van.state(/** @type {'' | 'none' | 'software' | 'hardware'} */ (''));
 const editingAlias = van.state('');
 const aliasDraft = van.state('');
 const aliasError = van.state('');
@@ -125,6 +136,101 @@ function dnsmasqUpstreams(values) {
   }
 
   return [...servers];
+}
+
+/**
+ * @param {number} value
+ * @returns {string}
+ */
+function formatCount(value) {
+  return new Intl.NumberFormat(lang.val === 'es' ? 'es-AR' : 'en-US').format(value);
+}
+
+/**
+ * Resolver host of the first DoH instance, without the URL path.
+ * @returns {string}
+ */
+function dohHost() {
+  const resolver = dohInstances.val[0]?.resolver;
+  if (!resolver) return '';
+
+  try {
+    return new URL(resolver).host;
+  } catch {
+    return resolver;
+  }
+}
+
+/** @returns {string[]} */
+function activeAdblockLists() {
+  return adblockLists.val
+    .filter((list) => list.enabled && list.action === 'block')
+    .map((list) => list.name);
+}
+
+/** @returns {number} */
+function blockedDomainCount() {
+  return Number(adblockStatus.val?.entries ?? 0);
+}
+
+/** @returns {{ active: boolean, online: number }} */
+function wireguardState() {
+  return {
+    active: Boolean(wgInterface.val?.up),
+    online: wgPeers.val.filter((peer) => peerOnline(peer)).length,
+  };
+}
+
+/** @returns {{ domain: string, active: number, total: number }} */
+function ddnsState() {
+  const running = ddnsServices.val.filter(
+    (service) => service.enabled && Boolean(ddnsStatus.val[service.key]?.pid),
+  );
+  const domain =
+    running[0]?.domain ||
+    running[0]?.lookupHost ||
+    ddnsServices.val[0]?.domain ||
+    ddnsServices.val[0]?.lookupHost ||
+    '';
+
+  return { domain, active: running.length, total: ddnsServices.val.length };
+}
+
+/** @returns {string} */
+function ntsServer() {
+  const source =
+    chronySources.val.find((item) => item.enabled && item.nts) ??
+    chronySources.val.find((item) => item.enabled && item.type === 'server');
+  return source?.hostname ?? '';
+}
+
+/**
+ * @param {string} value
+ * @returns {string}
+ */
+function offloadingLabel(value) {
+  if (value === 'hardware') return t('fw.hardware');
+  if (value === 'software') return t('fw.software');
+  if (value === 'none') return t('fw.none');
+  return '—';
+}
+
+/**
+ * @param {Record<string, any>} values
+ * @returns {'none' | 'software' | 'hardware'}
+ */
+function offloadingFrom(values) {
+  const defaults = Object.values(values).find(
+    (value) =>
+      value &&
+      typeof value === 'object' &&
+      ('flow_offloading' in value || 'flow_offloading_hw' in value),
+  );
+
+  if (!defaults) return 'none';
+  if (String(defaults.flow_offloading_hw ?? '') === '1') return 'hardware';
+  if (String(defaults.flow_offloading ?? '') === '1') return 'software';
+  return 'none';
 }
 
 /**
@@ -448,6 +554,35 @@ function sampleWan(wan, at) {
   lastWan = { rx, tx, at, rateRx, rateTx };
 }
 
+const SERVICES_REFRESH_MS = 30_000;
+let servicesAt = 0;
+let offloadingAt = 0;
+
+/** @returns {Promise<void>} */
+async function loadOverviewServices() {
+  if (Date.now() - servicesAt >= SERVICES_REFRESH_MS) {
+    servicesAt = Date.now();
+    await Promise.allSettled([
+      loadAdblock(),
+      loadDdns(),
+      loadDoh(),
+      loadChrony(),
+      loadWireguard(),
+    ]);
+  }
+
+  if (Date.now() - offloadingAt >= SERVICES_REFRESH_MS) {
+    offloadingAt = Date.now();
+
+    try {
+      const reply = await call('uci', 'get', { config: 'firewall' });
+      offloading.val = offloadingFrom(reply?.values ?? {});
+    } catch {
+      offloading.val = '';
+    }
+  }
+}
+
 /** @returns {Promise<void>} */
 async function loadDashboard() {
   if (loading.val) return;
@@ -498,6 +633,8 @@ async function loadDashboard() {
     unixtime.val = epoch || Math.floor(Date.now() / 1000);
     fetchedAt = Date.now();
     tick++;
+
+    void loadOverviewServices();
 
     const at = Date.now();
     const wan = findWan();
@@ -637,6 +774,20 @@ function tiles() {
     ),
     section(
       { class: 'tile' },
+      div({ class: 'tile-k' }, icon('lock', 15), t('dashboard.doh')),
+      div({ class: 'tile-v mono ip' }, () => dohHost() || '—'),
+      div(
+        { class: 'tile-sub' },
+        () => {
+          if (!dohInstances.val.length) return t('dashboard.dohUnavailable');
+          return dohStatus.val?.running
+            ? t('dashboard.dohActive')
+            : t('dashboard.dohStopped');
+        },
+      ),
+    ),
+    section(
+      { class: 'tile' },
       div({ class: 'tile-k' }, icon('network', 15), t('dashboard.interfaces')),
       div(
         { class: 'tile-v' },
@@ -760,6 +911,33 @@ function routerPanel() {
         ),
         dt(t('dashboard.memory')),
         dd(() => t('dashboard.memoryUsed', { percent: `${memoryPercent()}%` })),
+        dt(t('dashboard.adblock')),
+        dd(() => activeAdblockLists().join(', ') || '—'),
+        dt(t('dashboard.blockedDomains')),
+        dd(
+          { class: 'mono' },
+          () => (blockedDomainCount() ? formatCount(blockedDomainCount()) : '—'),
+        ),
+        dt(t('dashboard.wireguard')),
+        dd(() => {
+          const state = wireguardState();
+          return state.active
+            ? t('dashboard.wgActive', { count: state.online })
+            : t('dashboard.wgInactive');
+        }),
+        dt(t('dashboard.ddns')),
+        dd(() => {
+          const state = ddnsState();
+          if (!state.domain) return '—';
+          return t(
+            state.active ? 'dashboard.ddnsActive' : 'dashboard.ddnsInactive',
+            { domain: state.domain },
+          );
+        }),
+        dt(t('dashboard.nts')),
+        dd({ class: 'mono' }, () => ntsServer() || '—'),
+        dt(t('dashboard.offloading')),
+        dd(() => offloadingLabel(offloading.val)),
       ),
     ),
   );
@@ -1148,6 +1326,12 @@ registerDiagnostics(
     aliases: aliases.val,
     temperature: temperature.val,
     dns: dnsCurrent.val,
+    doh: { instances: dohInstances.val, status: dohStatus.val },
+    adblock: { lists: adblockLists.val, status: adblockStatus.val },
+    wireguard: { interface: wgInterface.val, peers: wgPeers.val },
+    ddns: { services: ddnsServices.val, status: ddnsStatus.val },
+    chrony: { sources: chronySources.val },
+    offloading: offloading.val,
   }),
   () => Boolean(error.val),
 );

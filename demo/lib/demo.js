@@ -154,6 +154,8 @@ const CLIENT_COUNT = randomInt(4, 8);
 const CLIENT_NAMES = uniqueDeviceNames(CLIENT_COUNT);
 /** @type {Record<string, any> | null} */
 let demoWg = null;
+/** @type {{ values: Record<string, unknown> } | null} */
+let demoFirewall = null;
 /** @type {{ time: number, priority: number, msg: string }[]} */
 let demoLogBuffer = [];
 let demoLogSeeded = false;
@@ -228,6 +230,9 @@ function interfaces() {  const up = uptime();
       device: 'br-lan',
       uptime: up,
       'ipv4-address': [{ address: `${LAN_PREFIX}.1`, mask: 24 }],
+      route: [
+        { target: `${LAN_PREFIX}.0`, mask: 24, nexthop: '', metric: 0, protocol: 'static' },
+      ],
       statistics: advanceTraffic('lan', 60_000, 900_000, 40_000, 600_000),
     },
     {
@@ -237,7 +242,9 @@ function interfaces() {  const up = uptime();
       device: 'eth0.2',
       uptime: up - 42,
       'ipv4-address': [{ address: WAN_IP, mask: 24 }],
-      route: [{ nexthop: '203.0.113.1' }],
+      route: [
+        { target: '0.0.0.0', mask: 0, nexthop: '203.0.113.1', metric: 0, protocol: 'dhcp' },
+      ],
       'dns-server': ['203.0.113.1', '198.51.100.1'],
       statistics: advanceTraffic('wan', 40_000, 700_000, 12_000, 220_000),
     },
@@ -248,6 +255,7 @@ function interfaces() {  const up = uptime();
       device: 'eth0.2',
       uptime: up - 40,
       'ipv6-address': [{ address: '2001:db8::2', mask: 64 }],
+      route6: [{ target: '::', mask: 0, nexthop: '2001:db8::1', metric: 1024, protocol: 'static' }],
       statistics: advanceTraffic('wan6', 4_000, 80_000, 1_000, 30_000),
     },
   ];
@@ -266,6 +274,38 @@ function dhcpLeases() {
     })),
     dhcp_leases6: [],
   };
+}
+
+function conntrackList() {
+  /** @type {any[]} */
+  const entries = [];
+  const count = 8 + randomInt(0, 8);
+  const tcpPorts = [80, 443, 22, 8080];
+  const udpPorts = [53, 123, 443, 51820];
+
+  for (let i = 0; i < count; i += 1) {
+    const ipv6 = Math.random() > 0.75;
+    const tcp = Math.random() > 0.35;
+    const destination = ipv6
+      ? `2001:db8::${10 + randomInt(0, 80)}`
+      : `203.0.113.${10 + randomInt(0, 80)}`;
+
+    entries.push({
+      layer3: ipv6 ? 'ipv6' : 'ipv4',
+      layer4: tcp ? 'tcp' : 'udp',
+      src: ipv6 ? `2001:db8::${100 + i}` : `${LAN_PREFIX}.${20 + i}`,
+      dst: destination,
+      sport: randomInt(30000, 65000),
+      dport: tcp
+        ? tcpPorts[randomInt(0, tcpPorts.length - 1)]
+        : udpPorts[randomInt(0, udpPorts.length - 1)],
+      bytes: randomInt(500, 500_000_000),
+      packets: randomInt(10, 200_000),
+      timeout: randomInt(30, 86000),
+    });
+  }
+
+  return { result: entries };
 }
 
 function wireGuard() {
@@ -429,6 +469,32 @@ function uci(config) {
     };
   }
 
+  if (config === 'firewall') {
+    if (!demoFirewall) {
+      const kind = Math.random();
+      const offload =
+        kind > 0.66
+          ? { flow_offloading: '1', flow_offloading_hw: '1' }
+          : kind > 0.33
+            ? { flow_offloading: '1', flow_offloading_hw: '0' }
+            : {};
+
+      demoFirewall = {
+        values: {
+          '@defaults[0]': {
+            input: 'REJECT',
+            output: 'ACCEPT',
+            forward: 'REJECT',
+            syn_flood: '1',
+            ...offload,
+          },
+        },
+      };
+    }
+
+    return demoFirewall;
+  }
+
   return { values: {} };
 }
 
@@ -504,8 +570,8 @@ export async function demoCall(object, method, params = {}) {
   if (object === 'luci' && method === 'getUnixtime') {
     return /** @type {T} */ ({ result: Math.floor(Date.now() / 1000) });
   }
-  if (object === 'luci' && method === 'setLocaltime') {
-    return /** @type {T} */ ({ result: 0 });
+  if (object === 'luci' && method === 'getConntrackList') {
+    return /** @type {T} */ (conntrackList());
   }
   if (object === 'luci-rpc' && method === 'getDHCPLeases') {
     return /** @type {T} */ (dhcpLeases());

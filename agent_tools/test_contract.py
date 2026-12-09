@@ -264,7 +264,11 @@ class LuCIParityTests(unittest.TestCase):
 
         for name in ("flow_offloading", "flow_offloading_hw"):
             with self.subTest(option=name):
-                self.assertIn(name, ours)
+                self.assertIn(
+                    name,
+                    read(ROOT / "src" / "routes" / "dashboard.js"),
+                    "flow offloading is summarized on the Overview",
+                )
 
     def test_chrony_system_ntp_uses_sysntpd(self) -> None:
         luci = self.luci(
@@ -335,7 +339,7 @@ class ReadOnlyTests(unittest.TestCase):
             "wireguard.js",
             "adblock.js",
             "chrony.js",
-            "network-dns.js",
+            "network-connections.js",
             "firewall.js",
             "system-log.js",
         ]

@@ -124,9 +124,25 @@ function pageContent() {
                   ),
                   dt(t('ab.entries')),
                   dd(() => (adblockStatus.val?.entries ? formatCount(adblockStatus.val.entries) : '—')),
+                  dt(t('ab.activeLists')),
+                  dd(
+                    () =>
+                      `${adblockLists.val.filter((list) => list.enabled).length} / ${adblockLists.val.length}`,
+                  ),
+                  dt(t('ab.customBlocked')),
+                  dd(() => String(adblockBlocked.val.length)),
+                  dt(t('ab.customAllowed')),
+                  dd(() => String(adblockAllowed.val.length)),
                   dt(t('ab.forceDns')),
                   dd(() =>
                     adblockSettings.val.forceDns === '1' ? t('common.yes') : t('common.no'),
+                  ),
+                  dt(t('ab.forceDnsPorts')),
+                  dd(() =>
+                    adblockStatus.val?.forceDnsActive &&
+                    adblockStatus.val.forceDnsPorts?.length
+                      ? adblockStatus.val.forceDnsPorts.join(', ')
+                      : '—',
                   ),
                   dt(t('ab.dnsBackend')),
                   dd({ class: 'mono' }, () => adblockSettings.val.dns || '—'),

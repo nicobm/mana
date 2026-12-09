@@ -97,17 +97,15 @@ function loadDemo() {
     prefer: false,
   })));
 
-  if (Math.random() > 0.35) {
-    sources.push({
-      key: 'demo_nts',
-      type: 'server',
-      hostname: 'time.example.net',
-      enabled: true,
-      iburst: true,
-      nts: true,
-      prefer: Math.random() > 0.5,
-    });
-  }
+  sources.push({
+    key: 'demo_nts',
+    type: 'server',
+    hostname: 'time.example.net',
+    enabled: true,
+    iburst: true,
+    nts: true,
+    prefer: Math.random() > 0.5,
+  });
 
   chronySources.val = sources;
   chronyStatus.val = {

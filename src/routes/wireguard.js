@@ -80,6 +80,8 @@ function summaryPanel() {
         { class: 'kv' },
         dt(t('wg.listenPort')),
         dd({ class: 'mono' }, iface.listenPort || '—'),
+        dt(t('wg.addresses')),
+        dd({ class: 'mono' }, iface.addresses.join(', ') || '—'),
         dt(t('wg.publicKey')),
         dd({ class: 'mono wg-key' }, iface.publicKey || '—'),
         dt(t('wg.peers')),
@@ -100,7 +102,7 @@ function summaryPanel() {
 /** @returns {HTMLElement[]} */
 function peerRows() {
   if (!wgPeers.val.length) {
-    return [tr(td({ colspan: 6 }, p({ class: 'muted' }, t('wg.noPeers'))))];
+    return [tr(td({ colspan: 7 }, p({ class: 'muted' }, t('wg.noPeers'))))];
   }
 
   return wgPeers.val.map((peer) => {
@@ -116,6 +118,7 @@ function peerRows() {
       td(b(peerName(peer))),
       td({ class: 'mono' }, peer.allowedIps.join(', ') || '—'),
       td({ class: 'mono' }, endpoint),
+      td({ class: 'mono' }, peer.keepalive || '—'),
       td(
         div(
           { class: 'peer-seen' },
@@ -223,6 +226,7 @@ function pageContent() {
               th(t('wg.peer')),
               th(t('wg.allowedIps')),
               th(t('wg.endpoint')),
+              th(t('wg.keepalive')),
               th(t('wg.lastSeen')),
               th(t('dashboard.rx')),
               th(t('dashboard.tx')),
