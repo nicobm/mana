@@ -215,7 +215,6 @@ server.listen(port, host, () => {
 
   console.log(`mana: ${base}`);
   console.log(`Demo: ${demo}`);
-  console.log(`LuCI proxy: ${target}`);
 
   openBrowser(openDemo ? demo : base);
 });
