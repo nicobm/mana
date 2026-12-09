@@ -138,7 +138,7 @@ in the browser.
 
 | Section | Page | What it shows |
 | --- | --- | --- |
-| Status | **Overview** | Public/WAN IP, DNS, DoH, interfaces, load, memory, WAN traffic, uptime, temperature (when available), router details (AdBlock, WireGuard, DDNS, NTS, offloading), topology and charts. |
+| Status | **Overview** | Router details in two blocks (system and network/services: public IP, DNS, DoH, interfaces, load, memory, WAN traffic, uptime, temperature, AdBlock, WireGuard, DDNS, NTS, offloading), topology and three charts. |
 | System | **System Log** | Live kernel and service messages with severity labels, text search and severity filter. |
 | Services | **Dynamic DNS** | Configured services, provider, public hostname, current IP, IP source, check/force interval, process state and last/verify/next update times. |
 | Services | **HTTPS-DNS-Proxy** | DoH instances, resolvers, bootstrap DNS, listen addresses/ports, enabled state, force-DNS state and canary domains. |

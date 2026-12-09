@@ -29,12 +29,12 @@ There are no `uci.set`, `uci.add`, `uci.delete`, `uci.apply`, `uci.commit`,
 
 ## Overview
 
-- **Tiles**: public/WAN IP, DNS, DoH, connected interfaces, load average,
-  memory, WAN traffic, uptime and temperature when the router exposes a sensor.
-- **Router details**: model, hostname, local time, timezone, system, kernel,
-  firmware, platform, gateway, DNS, load, memory, active AdBlock lists, blocked
-  domain count, WireGuard state, DDNS domain and state, NTS server and the
-  flow offloading type.
+- **This router**: two horizontal blocks. **System** shows model, hostname,
+  local time, timezone, system, kernel, firmware, platform, uptime, load,
+  memory and temperature when available. **Network and services** shows the
+  public/WAN IP, gateway, DNS, DoH, interfaces, WAN traffic, active AdBlock
+  lists, blocked domain count, WireGuard state, DDNS domain and state, NTS
+  server and flow offloading.
 - **Topology**: router, LAN clients (DHCP leases), WireGuard peers and the local
   aliases. Addresses and names come from the sources above.
 - **Charts**: bounded history of `system.info` load/memory and WAN interface

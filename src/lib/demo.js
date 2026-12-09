@@ -200,7 +200,9 @@ function board() {
 function info() {
   return {
     uptime: uptime(),
-    load: [randomInt(1, 90) / 100, randomInt(1, 60) / 100, randomInt(1, 40) / 100],
+    load: [randomInt(1, 90), randomInt(1, 60), randomInt(1, 40)].map(
+      (value) => Math.round((value / 100) * 65536),
+    ),
     memory: {
       total: 268_435_456,
       free: 106_954_752,

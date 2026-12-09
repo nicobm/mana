@@ -10,7 +10,6 @@ import { ddnsServices, ddnsStatus, loadDdns } from '../lib/ddns.js';
 import { registerDiagnostics } from '../lib/diagnostics.js';
 import { dohInstances, dohStatus, loadDoh } from '../lib/doh.js';
 import {
-  formatBytes,
   formatRate,
   formatUptime,
   percent,
@@ -35,7 +34,7 @@ const {
   b,
   small,
   h2,
-  i,
+  h3,
   button,
   dl,
   dt,
@@ -232,19 +231,6 @@ function wanAddress() {
 
   const v6 = wan['ipv6-address']?.[0]?.address;
   return v6 ? String(v6) : '—';
-}
-
-/**
- * @param {string} address
- * @returns {'public' | 'private' | 'cgnat' | 'unknown'}
- */
-function addressScope(address) {
-  if (!address || address === '—') return 'unknown';
-  if (!address.includes('.')) return 'public';
-
-  if (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(address)) return 'cgnat';
-  if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(address)) return 'private';
-  return 'public';
 }
 
 /**
@@ -503,6 +489,17 @@ function uptime() {
 }
 
 /**
+ * `system.info` reports the kernel load averages fixed-point by 65536.
+ * @returns {number[] | null}
+ */
+function loadValues() {
+  const load = info.val?.load;
+  if (!Array.isArray(load) || load.length < 3) return null;
+
+  return load.slice(0, 3).map((value) => Number(value) / 65536);
+}
+
+/**
  * @param {any} iface
  * @returns {number}
  */
@@ -627,9 +624,10 @@ async function loadDashboard() {
     const wan = findWan();
     sampleWan(wan, at);
 
-    appendHistory('load1', Number(info.val?.load?.[0] ?? 0));
-    appendHistory('load5', Number(info.val?.load?.[1] ?? 0));
-    appendHistory('load15', Number(info.val?.load?.[2] ?? 0));
+    const load = loadValues();
+    appendHistory('load1', load?.[0] ?? 0);
+    appendHistory('load5', load?.[1] ?? 0);
+    appendHistory('load15', load?.[2] ?? 0);
     appendHistory('memory', memoryPercent());
     appendHistory('rx', lastWan.rateRx);
     appendHistory('tx', lastWan.rateTx);
@@ -719,141 +717,11 @@ function errorAlert() {
 }
 
 /** @returns {HTMLElement} */
-function tiles() {
-  return div(
-    { class: 'tiles' },
-    section(
-      { class: 'tile' },
-      div({ class: 'tile-k' }, icon('globe', 15), t('dashboard.publicIp')),
-      div({ class: 'tile-v mono ip' }, () => wanAddress()),
-      div(
-        { class: 'tile-sub' },
-        () => {
-          const scope = addressScope(wanAddress());
-          const status = findWan()?.up
-            ? t('dashboard.online')
-            : t('dashboard.offline');
-          const label =
-            scope === 'cgnat'
-              ? t('dashboard.cgnat')
-              : scope === 'private'
-                ? t('dashboard.privateWan')
-                : scope === 'public'
-                  ? t('dashboard.wanIpv4')
-                  : t('dashboard.noWanIp');
-
-          return `${status} · ${label}`;
-        },
-      ),
-    ),
-    section(
-      { class: 'tile' },
-      div({ class: 'tile-k' }, icon('network', 15), t('dashboard.dns')),
-      div({ class: 'tile-v mono ip' }, () => dnsCurrent.val[0] || '—'),
-      div(
-        { class: 'tile-sub' },
-        () => {
-          if (!dnsCurrent.val.length) return t('dashboard.dnsUnavailable');
-          if (dnsCurrent.val.length === 1) return t('dashboard.dnsCurrent');
-          return `+${dnsCurrent.val.length - 1} ${t('dashboard.more')}`;
-        },
-      ),
-    ),
-    section(
-      { class: 'tile' },
-      div({ class: 'tile-k' }, icon('lock', 15), t('dashboard.doh')),
-      div({ class: 'tile-v mono ip' }, () => dohHost() || '—'),
-      div(
-        { class: 'tile-sub' },
-        () => {
-          if (!dohInstances.val.length) return t('dashboard.dohUnavailable');
-          return dohStatus.val?.running
-            ? t('dashboard.dohActive')
-            : t('dashboard.dohStopped');
-        },
-      ),
-    ),
-    section(
-      { class: 'tile' },
-      div({ class: 'tile-k' }, icon('network', 15), t('dashboard.interfaces')),
-      div(
-        { class: 'tile-v' },
-        () => activeCount(),
-        small(() => ` / ${interfaces.val.length}`),
-      ),
-      div(
-        { class: 'meter' },
-        i({ style: () => `width:${percent(activeCount(), interfaces.val.length)}%` }),
-      ),
-    ),
-    section(
-      { class: 'tile' },
-      div({ class: 'tile-k' }, icon('system', 15), t('dashboard.loadShort')),
-      div(
-        { class: 'tile-v mono' },
-        () => info.val?.load?.map((value) => value.toFixed(2)).join(', ') ?? '—',
-      ),
-      div({ class: 'tile-sub' }, t('dashboard.loadSub')),
-    ),
-    section(
-      { class: 'tile' },
-      div({ class: 'tile-k' }, icon('memory', 15), t('dashboard.memory')),
-      div({ class: 'tile-v' }, () => `${memoryPercent()}%`),
-      div(
-        { class: 'meter' },
-        i({ style: () => `width:${memoryPercent()}%` }),
-      ),
-      div(
-        { class: 'tile-sub' },
-        () => t('dashboard.memorySub', {
-          used: formatBytes(memoryUsed()),
-          total: formatBytes(info.val?.memory?.total),
-        }),
-      ),
-    ),
-    section(
-      { class: 'tile' },
-      div({ class: 'tile-k' }, icon('arrow-down', 15), t('dashboard.wanTraffic')),
-      div({ class: 'tile-v mono' }, () => formatRate(lastWan.rateRx + lastWan.rateTx)),
-      div(
-        { class: 'tile-sub' },
-        () => `${t('dashboard.rx')} ${formatRate(lastWan.rateRx)} · ${t('dashboard.tx')} ${formatRate(lastWan.rateTx)}`,
-      ),
-    ),
-    section(
-      { class: 'tile' },
-      div({ class: 'tile-k' }, icon('clock', 15), t('dashboard.uptime')),
-      div({ class: 'tile-v' }, () => formatUptime(uptime())),
-      div({ class: 'tile-sub' }, t('dashboard.uptimeSub')),
-    ),
-    () =>
-      temperature.val
-        ? section(
-            { class: 'tile' },
-            div(
-              { class: 'tile-k' },
-              icon('temperature', 15),
-              t('dashboard.temperature'),
-            ),
-            div(
-              { class: 'tile-v' },
-              `${temperature.val.celsius.toFixed(1)} °C`,
-            ),
-            div(
-              { class: 'tile-sub' },
-              temperature.val.label || t('dashboard.temperatureUnavailable'),
-            ),
-          )
-        : null,
-  );
-}
-
-/** @returns {HTMLElement} */
 function routerPanel() {
   const wan = () => findWan();
 
   return section(
-    { class: 'panel' },
+    { class: 'panel router-panel' },
     div({ class: 'panel-h' }, h2(t('dashboard.thisRouter'))),
     div(
       { class: 'panel-b' },
@@ -865,66 +733,122 @@ function routerPanel() {
           small({ class: 'mono' }, () => board.val?.hostname ?? '—'),
         ),
       ),
-      dl(
-        { class: 'kv' },
-        dt(t('dashboard.model')),
-        dd(() => board.val?.model ?? '—'),
-        dt(t('system.hostname')),
-        dd({ class: 'mono' }, () => board.val?.hostname ?? '—'),
-        dt(t('system.localTime')),
-        dd({ class: 'mono' }, () => formatLocalTime(currentLocalEpoch())),
-        dt(t('system.timezone')),
-        dd(
-          { class: 'mono' },
-          () => systemConfig.val?.zonename || systemConfig.val?.timezone || '—',
+      div(
+        { class: 'router-blocks' },
+        section(
+          { class: 'router-block' },
+          div(
+            { class: 'router-block-h' },
+            icon('system', 15),
+            h3(t('dashboard.blockSystem')),
+          ),
+          dl(
+            { class: 'kv' },
+            dt(t('dashboard.model')),
+            dd(() => board.val?.model ?? '—'),
+            dt(t('system.hostname')),
+            dd({ class: 'mono' }, () => board.val?.hostname ?? '—'),
+            dt(t('system.localTime')),
+            dd({ class: 'mono' }, () => formatLocalTime(currentLocalEpoch())),
+            dt(t('system.timezone')),
+            dd(
+              { class: 'mono' },
+              () => systemConfig.val?.zonename || systemConfig.val?.timezone || '—',
+            ),
+            dt(t('dashboard.system')),
+            dd(() => board.val?.system ?? '—'),
+            dt(t('dashboard.kernel')),
+            dd({ class: 'mono' }, () => board.val?.kernel ?? '—'),
+            dt(t('dashboard.firmware')),
+            dd(() => board.val?.release?.version ?? '—'),
+            dt(t('dashboard.target')),
+            dd({ class: 'mono' }, () => board.val?.release?.target ?? '—'),
+            dt(t('dashboard.uptime')),
+            dd({ class: 'mono' }, () => formatUptime(uptime())),
+            dt(t('dashboard.load')),
+            dd(
+              { class: 'mono' },
+              () => loadValues()?.map((value) => value.toFixed(2)).join(', ') ?? '—',
+            ),
+            dt(t('dashboard.memory')),
+            dd(() => t('dashboard.memoryUsed', { percent: `${memoryPercent()}%` })),
+            () =>
+              temperature.val ? dt(t('dashboard.temperature')) : null,
+            () =>
+              temperature.val
+                ? dd(
+                    { class: 'mono' },
+                    `${temperature.val.celsius.toFixed(1)} °C${
+                      temperature.val.label ? ` · ${temperature.val.label}` : ''
+                    }`,
+                  )
+                : null,
+          ),
         ),
-        dt(t('dashboard.system')),
-        dd(() => board.val?.system ?? '—'),
-        dt(t('dashboard.kernel')),
-        dd({ class: 'mono' }, () => board.val?.kernel ?? '—'),
-        dt(t('dashboard.firmware')),
-        dd(() => board.val?.release?.version ?? '—'),
-        dt(t('dashboard.target')),
-        dd({ class: 'mono' }, () => board.val?.release?.target ?? '—'),
-        dt(t('interfaces.gateway')),
-        dd({ class: 'mono' }, () => wan()?.route?.[0]?.nexthop ?? wan()?.gateway ?? '—'),
-        dt(t('dashboard.dns')),
-        dd({ class: 'mono' }, () => dnsCurrent.val.join(', ') || '—'),
-        dt(t('dashboard.load')),
-        dd(
-          { class: 'mono' },
-          () =>
-            info.val?.load?.map((value) => value.toFixed(2)).join(', ') ?? '—',
+        section(
+          { class: 'router-block' },
+          div(
+            { class: 'router-block-h' },
+            icon('network', 15),
+            h3(t('dashboard.blockNetwork')),
+          ),
+          dl(
+            { class: 'kv' },
+            dt(t('dashboard.publicIp')),
+            dd({ class: 'mono' }, () => wanAddress()),
+            dt(t('interfaces.gateway')),
+            dd(
+              { class: 'mono' },
+              () => String(wan()?.route?.[0]?.nexthop ?? wan()?.gateway ?? '—'),
+            ),
+            dt(t('dashboard.dns')),
+            dd({ class: 'mono' }, () => dnsCurrent.val.join(', ') || '—'),
+            dt(t('dashboard.doh')),
+            dd({ class: 'mono' }, () => {
+              if (!dohInstances.val.length) return '—';
+              const host = dohHost();
+              const state = dohStatus.val?.running
+                ? t('dashboard.dohActive')
+                : t('dashboard.dohStopped');
+              return host ? `${host} · ${state}` : state;
+            }),
+            dt(t('dashboard.interfaces')),
+            dd(() => `${activeCount()} / ${interfaces.val.length}`),
+            dt(t('dashboard.wanTraffic')),
+            dd(
+              { class: 'mono' },
+              () =>
+                `${t('dashboard.rx')} ${formatRate(lastWan.rateRx)} · ${t('dashboard.tx')} ${formatRate(lastWan.rateTx)}`,
+            ),
+            dt(t('dashboard.adblock')),
+            dd(() => activeAdblockLists().join(', ') || '—'),
+            dt(t('dashboard.blockedDomains')),
+            dd(
+              { class: 'mono' },
+              () => (blockedDomainCount() ? formatCount(blockedDomainCount()) : '—'),
+            ),
+            dt(t('dashboard.wireguard')),
+            dd(() => {
+              const state = wireguardState();
+              return state.active
+                ? t('dashboard.wgActive', { count: state.online })
+                : t('dashboard.wgInactive');
+            }),
+            dt(t('dashboard.ddns')),
+            dd(() => {
+              const state = ddnsState();
+              if (!state.domain) return '—';
+              return t(
+                state.active ? 'dashboard.ddnsActive' : 'dashboard.ddnsInactive',
+                { domain: state.domain },
+              );
+            }),
+            dt(t('dashboard.nts')),
+            dd({ class: 'mono' }, () => ntsServer() || '—'),
+            dt(t('dashboard.offloading')),
+            dd(() => offloadingLabel(offloading.val)),
+          ),
         ),
-        dt(t('dashboard.memory')),
-        dd(() => t('dashboard.memoryUsed', { percent: `${memoryPercent()}%` })),
-        dt(t('dashboard.adblock')),
-        dd(() => activeAdblockLists().join(', ') || '—'),
-        dt(t('dashboard.blockedDomains')),
-        dd(
-          { class: 'mono' },
-          () => (blockedDomainCount() ? formatCount(blockedDomainCount()) : '—'),
-        ),
-        dt(t('dashboard.wireguard')),
-        dd(() => {
-          const state = wireguardState();
-          return state.active
-            ? t('dashboard.wgActive', { count: state.online })
-            : t('dashboard.wgInactive');
-        }),
-        dt(t('dashboard.ddns')),
-        dd(() => {
-          const state = ddnsState();
-          if (!state.domain) return '—';
-          return t(
-            state.active ? 'dashboard.ddnsActive' : 'dashboard.ddnsInactive',
-            { domain: state.domain },
-          );
-        }),
-        dt(t('dashboard.nts')),
-        dd({ class: 'mono' }, () => ntsServer() || '—'),
-        dt(t('dashboard.offloading')),
-        dd(() => offloadingLabel(offloading.val)),
       ),
     ),
   );
@@ -1027,11 +951,7 @@ function charts() {
 
 /** @returns {HTMLElement} */
 function content() {
-  return div(
-    tiles(),
-    div({ class: 'dashboard-grid' }, topologyPanel(), routerPanel()),
-    charts(),
-  );
+  return div(routerPanel(), topologyPanel(), charts());
 }
 
 /**
