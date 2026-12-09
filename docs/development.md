@@ -52,6 +52,10 @@ npm run mana
 - To pin a port, run `PORT=5173 npm run mana`.
 - Demo: `npm run manademo` opens mana in demo mode with synthetic data (zero
   router requests). You can also add `?demo=1` to any printed URL.
+- If `xdg-open` is missing (containers, Toolbx, Flatpak sessions), set
+  `BROWSER` to the command that opens your browser, for example
+  `BROWSER="flatpak run <app-id>" npm run mana`. mana also tries
+  `flatpak-spawn --host xdg-open` to reach the host session.
 - Type check: `npm run check` (TypeScript + JSDoc, no emit).
 - Contract validator: `npm run validate` (needs `LUCI_USER`/`LUCI_PASS` in
   `.env`).

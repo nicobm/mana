@@ -173,6 +173,9 @@ function browserOpeners() {
   openers.push(['xdg-open', []]);
   openers.push(['gio', ['open']]);
   openers.push(['sensible-browser', []]);
+  // Toolbx / Flatpak containers: ask the host session to open the URL.
+  openers.push(['flatpak-spawn', ['--host', 'xdg-open']]);
+  openers.push(['flatpak-spawn', ['--host', 'gio', 'open']]);
 
   return openers;
 }
@@ -202,7 +205,9 @@ function openBrowser(url) {
   /** @param {number} index */
   const attempt = (index) => {
     if (index >= openers.length) {
-      console.warn(`mana: no browser opener worked. Open ${url} manually.`);
+      console.warn(
+        `mana: no browser opener worked. Open ${url} manually or set BROWSER="<command>".`,
+      );
       return;
     }
 
@@ -228,8 +233,12 @@ function openBrowser(url) {
       console.log(`mana: opening ${url} with ${command}`);
     });
 
-    child.once('error', () => {
-      if (!spawned) attempt(index + 1);
+    child.once('error', (error) => {
+      if (spawned) return;
+      const reason =
+        error && 'code' in error ? String(error.code) : error.message;
+      console.warn(`mana: ${command} not available (${reason}).`);
+      attempt(index + 1);
     });
 
     child.once('exit', (code) => {

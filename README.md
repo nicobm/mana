@@ -90,6 +90,9 @@ exact URL (for example `mana: http://127.0.0.1:54321/`). To pin a port, run
 `PORT=5173 npm run mana`; if that one is busy, mana exits and asks for another.
 
 - The computer must be on the router's LAN, or connected to its WireGuard.
+- If `xdg-open` is missing (containers, Toolbx), mana also tries
+  `flatpak-spawn --host xdg-open`; alternatively set
+  `BROWSER="<browser command>" npm run mana`.
 - To use mana from another device on the LAN, run `HOST=0.0.0.0 npm run mana`
   and open the computer's LAN address.
 - The local server must stay running while you use mana.
