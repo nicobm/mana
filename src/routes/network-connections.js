@@ -324,7 +324,7 @@ function clientsPanel() {
    * @returns {string}
    */
   function aliasKey(client) {
-    return (client.mac !== '—' ? client.mac : client.id).toLowerCase();
+    return client.mac !== '—' ? client.mac.toLowerCase() : client.id;
   }
 
   /**

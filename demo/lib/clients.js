@@ -6,6 +6,7 @@
  * @property {string} name
  * @property {string} ip
  * @property {string} mac
+ * @property {string} [publicKey]
  * @property {'wired' | 'vpn'} connection
  * @property {boolean} online
  * @property {number} [rx]
@@ -61,15 +62,19 @@ export function peersFromWireGuard(instances) {
 
     for (const peer of peers) {
       const allowed = Array.isArray(peer.allowed_ips) ? peer.allowed_ips[0] : '';
+      const publicKey = String(peer.public_key ?? '').trim();
       const handshake = Number(peer.latest_handshake ?? 0);
       const rx = Number(peer.transfer_rx ?? 0);
       const tx = Number(peer.transfer_tx ?? 0);
 
       clients.push({
-        id: String(allowed).split('/')[0] || String(peer.name ?? '—'),
-        name: String(peer.name ?? '—'),
+        id: publicKey || String(allowed).split('/')[0] || String(peer.name ?? '—'),
+        name:
+          String(peer.name ?? '').trim() ||
+          (publicKey ? `${publicKey.slice(0, 10)}…` : '—'),
         ip: String(allowed).split('/')[0] || '—',
         mac: '—',
+        publicKey: publicKey || undefined,
         connection: 'vpn',
         online: handshake > 0 && now - handshake < 180,
         rx,
