@@ -3,6 +3,7 @@
 import van from '../vendor/van.js';
 import { icon } from '../components/icons.js';
 import { pageHeader } from '../components/service-page.js';
+import { aliases, loadAliases, saveAlias as persistAlias } from '../lib/aliases.js';
 import { clientsFromLeases, mergeClients, peersFromWireGuard } from '../lib/clients.js';
 import { registerDiagnostics } from '../lib/diagnostics.js';
 import {
@@ -29,17 +30,19 @@ const {
   tr,
   th,
   td,
+  input,
 } = van.tags;
 
-const MAX_CONNECTIONS = 100;
-
 const interfaces = van.state(/** @type {any[]} */ ([]));
-const connections = van.state(/** @type {any[]} */ ([]));
 const clients = van.state(/** @type {import('../lib/clients.js').Client[]} */ ([]));
 const loading = van.state(false);
 const loaded = van.state(false);
 const error = van.state('');
 const now = van.state(Date.now());
+const editingAlias = van.state('');
+const aliasDraft = van.state('');
+const aliasError = van.state('');
+const aliasBusy = van.state(false);
 
 let heartbeat = false;
 let fetchedAt = Date.now();
@@ -66,33 +69,6 @@ function interfaceUptime(iface) {
   const base = Number(iface?.uptime ?? 0);
   if (!base) return 0;
   return base + Math.floor((now.val - fetchedAt) / 1000);
-}
-
-/**
- * @param {any} reply
- * @returns {any[]}
- */
-function conntrackRows(reply) {
-  /** @type {any[]} */
-  const list = Array.isArray(reply?.result)
-    ? reply.result
-    : Array.isArray(reply)
-      ? reply
-      : [];
-
-  return list
-    .filter(
-      (/** @type {any} */ item) =>
-        !(
-          (item?.src === '127.0.0.1' && item?.dst === '127.0.0.1') ||
-          (item?.src === '::1' && item?.dst === '::1')
-        ),
-    )
-    .sort(
-      (/** @type {any} */ a, /** @type {any} */ b) =>
-        Number(b?.bytes ?? 0) - Number(a?.bytes ?? 0),
-    )
-    .slice(0, MAX_CONNECTIONS);
 }
 
 /**
@@ -142,19 +118,6 @@ function routeDestination(item) {
   return `${item.target}/${item.mask}`;
 }
 
-/**
- * @param {string} host
- * @param {number | string | undefined} port
- * @returns {string}
- */
-function endpoint(host, port) {
-  const address = String(host ?? '') || '—';
-  const value = Number(port);
-
-  if (!Number.isFinite(value) || value <= 0) return address;
-  return address.includes(':') ? `[${address}]:${value}` : `${address}:${value}`;
-}
-
 /** @returns {Promise<void>} */
 async function load() {
   if (loading.val) return;
@@ -163,19 +126,14 @@ async function load() {
   error.val = '';
 
   try {
-    const [dump, conntrack, leases, wg] = await Promise.allSettled([
+    const [dump, leases, wg] = await Promise.allSettled([
       call('network.interface', 'dump'),
-      call('luci', 'getConntrackList'),
       call('luci-rpc', 'getDHCPLeases'),
       call('luci.wireguard', 'getWgInstances'),
     ]);
 
     if (dump.status === 'fulfilled') {
       interfaces.val = dump.value?.interface ?? [];
-    }
-
-    if (conntrack.status === 'fulfilled') {
-      connections.val = conntrackRows(conntrack.value);
     }
 
     const wired = leases.status === 'fulfilled' ? clientsFromLeases(leases.value) : [];
@@ -197,9 +155,12 @@ function start() {
   heartbeat = true;
 
   void load();
+  void loadAliases();
 
   document.addEventListener('mana:refresh', () => {
-    if (route.val === '/network' && !document.hidden) void load();
+    if (route.val === '/network' && !document.hidden && !editingAlias.val) {
+      void load();
+    }
   });
 
   window.setInterval(() => {
@@ -221,14 +182,17 @@ function summary() {
       ),
       div(
         { class: 'tile-sub' },
-        () => t('network.interfacesSub', { active: interfaces.val.filter((iface) => iface.up).length }),
+        () =>
+          t('network.interfacesSub', {
+            active: interfaces.val.filter((iface) => iface.up).length,
+          }),
       ),
     ),
     section(
       { class: 'tile' },
-      div({ class: 'tile-k' }, icon('network', 15), t('network.connections')),
-      div({ class: 'tile-v' }, () => connections.val.length),
-      div({ class: 'tile-sub' }, t('network.connectionsSub')),
+      div({ class: 'tile-k' }, icon('network', 15), t('network.routes')),
+      div({ class: 'tile-v' }, () => routes().length),
+      div({ class: 'tile-sub' }, t('network.routesSub')),
     ),
     section(
       { class: 'tile' },
@@ -236,7 +200,10 @@ function summary() {
       div({ class: 'tile-v' }, () => clients.val.length),
       div(
         { class: 'tile-sub' },
-        () => t('network.clientsSub', { vpn: clients.val.filter((client) => client.connection === 'vpn').length }),
+        () =>
+          t('network.clientsSub', {
+            vpn: clients.val.filter((client) => client.connection === 'vpn').length,
+          }),
       ),
     ),
   );
@@ -279,50 +246,6 @@ function routesPanel() {
                 ),
               )
             : tr(td({ colspan: 6 }, p({ class: 'muted' }, t('network.noRoutes')))),
-        ),
-      ),
-    ),
-  );
-}
-
-/** @returns {HTMLElement} */
-function connectionsPanel() {
-  return section(
-    { class: 'panel' },
-    div(
-      { class: 'panel-h' },
-      h2(t('network.connections')),
-      span({ class: 'sub' }, t('network.connectionsTop', { count: MAX_CONNECTIONS })),
-    ),
-    div(
-      { class: 'table-wrap' },
-      table(
-        { class: 'ab-table' },
-        thead(
-          tr(
-            th(t('network.family')),
-            th(t('dashboard.protocol')),
-            th(t('network.source')),
-            th(t('network.destination')),
-            th(t('dashboard.traffic')),
-            th(t('network.packets')),
-            th(t('network.timeout')),
-          ),
-        ),
-        tbody(
-          connections.val.length
-            ? connections.val.map((item) =>
-                tr(
-                  td({ class: 'mono' }, String(item.layer3 ?? '—').toUpperCase()),
-                  td({ class: 'mono' }, String(item.layer4 ?? '—').toUpperCase()),
-                  td({ class: 'mono' }, endpoint(item.src, item.sport)),
-                  td({ class: 'mono' }, endpoint(item.dst, item.dport)),
-                  td({ class: 'mono' }, formatBytes(Number(item.bytes ?? 0))),
-                  td({ class: 'mono' }, String(item.packets ?? 0)),
-                  td({ class: 'mono' }, item.timeout == null ? '—' : `${item.timeout}s`),
-                ),
-              )
-            : tr(td({ colspan: 7 }, p({ class: 'muted' }, t('network.noConnections')))),
         ),
       ),
     ),
@@ -396,13 +319,72 @@ function interfacesPanel() {
 
 /** @returns {HTMLElement} */
 function clientsPanel() {
+  /**
+   * @param {import('../lib/clients.js').Client} client
+   * @returns {string}
+   */
+  function aliasKey(client) {
+    return (client.mac !== '—' ? client.mac : client.id).toLowerCase();
+  }
+
+  /**
+   * @param {import('../lib/clients.js').Client} client
+   * @returns {void}
+   */
+  function startAliasEdit(client) {
+    const key = aliasKey(client);
+    editingAlias.val = key;
+    aliasDraft.val = aliases.val[key] ?? '';
+    aliasError.val = '';
+  }
+
+  /** @returns {void} */
+  function cancelAlias() {
+    if (aliasBusy.val) return;
+    editingAlias.val = '';
+  }
+
+  /**
+   * @param {import('../lib/clients.js').Client} client
+   * @returns {Promise<void>}
+   */
+  async function saveClientAlias(client) {
+    if (aliasBusy.val) return;
+
+    aliasBusy.val = true;
+    aliasError.val = '';
+
+    try {
+      await persistAlias(aliasKey(client), aliasDraft.val);
+      editingAlias.val = '';
+    } catch (err) {
+      aliasError.val = t('dashboard.aliasError', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      aliasBusy.val = false;
+    }
+  }
+
   return section(
     { class: 'panel' },
     div(
       { class: 'panel-h' },
       h2(t('dashboard.clients')),
-      span({ class: 'sub' }, () => String(clients.val.length)),
+      span({ class: 'sub' }, () =>
+        clients.val.length === 1
+          ? t('dashboard.oneDevice')
+          : t('dashboard.clientsCount', { count: clients.val.length }),
+      ),
     ),
+    () =>
+      aliasError.val
+        ? div(
+            { class: 'alert alias-alert', role: 'alert' },
+            icon('alert', 16),
+            span(aliasError.val),
+          )
+        : null,
     div(
       { class: 'table-wrap' },
       table(
@@ -417,35 +399,95 @@ function clientsPanel() {
           ),
         ),
         tbody(
-          clients.val.length
-            ? clients.val.map((client) =>
-                tr(
-                  td(b(client.name)),
-                  td(
-                    span(
-                      { class: 'badge neutral' },
-                      span({ class: 'dot' }),
-                      client.connection === 'vpn' ? t('dashboard.vpn') : t('dashboard.wired'),
-                    ),
+          clients.val.map((client) => {
+            const key = aliasKey(client);
+            const alias = aliases.val[key];
+
+            return tr(
+              td(
+                div(
+                  { class: 'iface-name' },
+                  span(
+                    { class: 'iface-icon' },
+                    icon(client.connection === 'vpn' ? 'network' : 'plug', 16),
                   ),
-                  td({ class: 'mono' }, client.ip),
-                  td({ class: 'mono' }, client.mac === '—' ? t('dashboard.noMacVpn') : client.mac),
-                  td(
-                    { class: 'muted' },
-                    client.connection === 'vpn'
-                      ? formatLastSeen(client.handshake)
-                      : formatLeaseRemaining(client.expires),
-                  ),
-                  td(
-                    span(
-                      { class: `badge ${client.online ? 'ok' : 'off'}` },
-                      span({ class: 'dot' }),
-                      client.online ? t('dashboard.online') : t('dashboard.offline'),
-                    ),
-                  ),
+                  () => {
+                    if (editingAlias.val !== key) {
+                      return span(
+                        b(
+                          {
+                            class: 'client-name',
+                            title: t('dashboard.aliasHint'),
+                            onclick: () => startAliasEdit(client),
+                          },
+                          alias || client.name,
+                        ),
+                        alias ? small({ class: 'mono' }, client.name) : null,
+                      );
+                    }
+
+                    const field = input({
+                      class: 'alias-input',
+                      type: 'text',
+                      value: aliasDraft,
+                      placeholder: client.name,
+                      maxlength: 64,
+                      disabled: aliasBusy,
+                      oninput: (/** @type {Event} */ event) => {
+                        if (event.target instanceof HTMLInputElement) {
+                          aliasDraft.val = event.target.value;
+                        }
+                      },
+                      onkeydown: (/** @type {KeyboardEvent} */ event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault();
+                          void saveClientAlias(client);
+                        } else if (event.key === 'Escape') {
+                          event.preventDefault();
+                          cancelAlias();
+                        }
+                      },
+                      onblur: () => {
+                        if (editingAlias.val === key && !aliasBusy.val) cancelAlias();
+                      },
+                    });
+
+                    queueMicrotask(() => {
+                      field.focus();
+                      field.select();
+                    });
+
+                    return field;
+                  },
                 ),
-              )
-            : tr(td({ colspan: 6 }, p({ class: 'muted' }, t('dashboard.noClients')))),
+              ),
+              td(
+                span(
+                  { class: `badge ${client.connection}` },
+                  span({ class: 'dot' }),
+                  client.connection === 'vpn' ? t('dashboard.vpn') : t('dashboard.wired'),
+                ),
+              ),
+              td({ class: 'mono' }, client.ip),
+              td(
+                { class: 'mono muted' },
+                client.mac === '—' ? t('dashboard.noMacVpn') : client.mac,
+              ),
+              td(
+                { class: 'muted' },
+                client.connection === 'vpn'
+                  ? formatLastSeen(client.handshake)
+                  : formatLeaseRemaining(client.expires),
+              ),
+              td(
+                span(
+                  { class: `badge ${client.online ? 'ok' : 'off'}` },
+                  span({ class: 'dot' }),
+                  client.online ? t('dashboard.online') : t('dashboard.offline'),
+                ),
+              ),
+            );
+          }),
         ),
       ),
     ),
@@ -466,13 +508,7 @@ function pageContent() {
     () =>
       !loaded.val
         ? section({ class: 'panel' }, div({ class: 'empty tall' }, div({ class: 'spinner' })))
-        : div(
-            summary(),
-            routesPanel(),
-            connectionsPanel(),
-            interfacesPanel(),
-            clientsPanel(),
-          ),
+        : div(summary(), routesPanel(), interfacesPanel(), clientsPanel()),
   );
 }
 
@@ -488,8 +524,9 @@ export function connectionsPage() {
       sub: () => t('network.subtitle'),
     }),
     () => {
-      // Track the clock so the tables rebuild after every refresh.
-      now.val;
+      // Rebuild the tables after each refresh, but keep the alias input stable
+      // while it is being edited.
+      if (!editingAlias.val) now.val;
       return pageContent();
     },
   );
@@ -501,8 +538,8 @@ registerDiagnostics(
     loading: loading.val,
     interfaces: interfaces.val,
     routes: routes(),
-    connections: connections.val,
     clients: clients.val,
+    aliases: aliases.val,
   }),
   () => Boolean(error.val),
 );

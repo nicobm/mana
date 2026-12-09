@@ -11,6 +11,7 @@ import { loadBoard, loadFeatures, resetSystem } from './lib/system.js';
 import { initTheme } from './lib/theme.js';
 import { dashboard } from './routes/dashboard.js';
 import { connectionsPage } from './routes/network-connections.js';
+import { trafficPage } from './routes/network-traffic.js';
 import { firewallPage } from './routes/firewall.js';
 import { adblockRoute } from './routes/adblock.js';
 import { chronyRoute } from './routes/chrony.js';
@@ -32,6 +33,7 @@ function renderRoute() {
   if (route.val === '/') return dashboard();
   if (route.val === '/logs') return systemLogPage();
   if (route.val === '/network') return connectionsPage();
+  if (route.val === '/network/traffic') return trafficPage();
   if (route.val === '/network/firewall') return firewallPage();
   if (route.val === '/adblock') return adblockRoute();
   if (route.val === '/chrony') return chronyRoute();

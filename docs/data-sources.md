@@ -39,10 +39,6 @@ There are no `uci.set`, `uci.add`, `uci.delete`, `uci.apply`, `uci.commit`,
   aliases. Addresses and names come from the sources above.
 - **Charts**: bounded history of `system.info` load/memory and WAN interface
   counters. Traffic is the delta between consecutive samples.
-- **Clients**: DHCP leases plus WireGuard peers. Wired clients show their MAC
-  and lease time; VPN peers show `Not available (VPN)` for MAC and last
-  handshake time.
-- **Interfaces**: `network.interface.dump`.
 
 ## Services
 
@@ -98,15 +94,24 @@ There are no `uci.set`, `uci.add`, `uci.delete`, `uci.apply`, `uci.commit`,
 | --- | --- |
 | Interfaces, addresses and counters | `network.interface.dump` |
 | Routes | `network.interface.dump` (`route`, `route6`) |
-| Active connections | `luci.getConntrackList` |
 | Clients | `luci-rpc.getDHCPLeases` and `luci.wireguard.getWgInstances` |
 
-The page lists the kernel routes, the top 100 conntrack flows by traffic, the
-interfaces and the connected clients. Everything is read-only.
+The page lists the kernel routes, the interfaces and the connected clients.
+Client aliases stay in the browser's `localStorage`, keyed by MAC. Everything
+is read-only.
 
 The former DNS page was removed from this section: the Overview shows the DNS
 the router currently uses, and **Services → HTTPS-DNS-Proxy** shows the DoH
 instances.
+
+### LAN traffic
+
+| Field | Source |
+| --- | --- |
+| Active flows, source, destination, bytes, packets, timeout | `luci.getConntrackList` |
+
+The page shows the top 100 flows by traffic. It is a read-only snapshot of the
+router's conntrack table.
 
 ### Firewall
 
@@ -166,6 +171,7 @@ Flow offloading is summarized on the Overview; it is read there from
 | `src/lib/system-log.js` | `log.read` parsing and bounded log state. |
 | `src/lib/diagnostics.js` | Page registry, report builder and obfuscation. |
 | `src/lib/aliases.js` | Browser-local aliases only. |
-| `src/routes/dashboard.js` | Overview tiles, router details, topology, clients, charts and system data. |
-| `src/routes/network-connections.js` | Routes, conntrack flows, interfaces and clients. |
+| `src/routes/dashboard.js` | Overview tiles, router details, topology, charts and system data. |
+| `src/routes/network-connections.js` | Routes, interfaces, clients and browser-local aliases. |
+| `src/routes/network-traffic.js` | Top conntrack flows by traffic. |
 | `src/routes/firewall.js` | Firewall zones and traffic rules. |

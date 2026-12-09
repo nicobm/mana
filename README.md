@@ -138,14 +138,15 @@ in the browser.
 
 | Section | Page | What it shows |
 | --- | --- | --- |
-| Status | **Overview** | Public/WAN IP, DNS, DoH, interfaces, load, memory, WAN traffic, uptime, temperature (when available), router details (AdBlock, WireGuard, DDNS, NTS, offloading), topology, clients and charts. |
+| Status | **Overview** | Public/WAN IP, DNS, DoH, interfaces, load, memory, WAN traffic, uptime, temperature (when available), router details (AdBlock, WireGuard, DDNS, NTS, offloading), topology and charts. |
 | System | **System Log** | Live kernel and service messages with severity labels, text search and severity filter. |
 | Services | **Dynamic DNS** | Configured services, provider, public hostname, current IP, IP source, check/force interval, process state and last/verify/next update times. |
 | Services | **HTTPS-DNS-Proxy** | DoH instances, resolvers, bootstrap DNS, listen addresses/ports, enabled state, force-DNS state and canary domains. |
 | Services | **WireGuard** | Interface address, listen port, public key, peer table with keepalive, handshake and transfer counters, and existing client configs/QR codes. |
 | Services | **AdBlock-Fast** | Service state, blocked-domain count, active/custom lists and the allowed/blocked domain lists. |
 | Services | **Chrony-NTS** | Time-sync status, sysntpd state, NTP sources with type and their iburst/NTS/prefer flags, NTS and preferred server. |
-| Network | **Connections** | Kernel routes, top conntrack flows, interfaces and connected clients. |
+| Network | **Connections** | Kernel routes, interfaces and connected clients. |
+| Network | **LAN traffic** | Top conntrack flows with source, destination, traffic, packets and timeout. |
 | Network | **Firewall** | Zones, forwarding and traffic rules. |
 
 ## Client aliases

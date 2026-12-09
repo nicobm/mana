@@ -340,6 +340,7 @@ class ReadOnlyTests(unittest.TestCase):
             "adblock.js",
             "chrony.js",
             "network-connections.js",
+            "network-traffic.js",
             "firewall.js",
             "system-log.js",
         ]

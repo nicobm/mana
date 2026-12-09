@@ -19,6 +19,7 @@ const STATUS_NAV = [
 
 const NETWORK_NAV = [
   { path: '/network', label: 'network.title', icon: 'network' },
+  { path: '/network/traffic', label: 'traffic.title', icon: 'spark' },
   { path: '/network/firewall', label: 'fw.title', icon: 'firewall' },
 ];
 

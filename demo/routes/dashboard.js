@@ -3,7 +3,7 @@ import { lineChart } from '../components/chart.js';
 import { topology } from '../components/topology.js';
 import { icon } from '../components/icons.js';
 import { adblockLists, adblockStatus, loadAdblock } from '../lib/adblock.js';
-import { aliases, loadAliases, saveAlias as persistAlias } from '../lib/aliases.js';
+import { aliases, loadAliases } from '../lib/aliases.js';
 import { chronySources, loadChrony } from '../lib/chrony.js';
 import { clientsFromLeases, mergeClients, peersFromWireGuard } from '../lib/clients.js';
 import { ddnsServices, ddnsStatus, loadDdns } from '../lib/ddns.js';
@@ -11,8 +11,6 @@ import { registerDiagnostics } from '../lib/diagnostics.js';
 import { dohInstances, dohStatus, loadDoh } from '../lib/doh.js';
 import {
   formatBytes,
-  formatLastSeen,
-  formatLeaseRemaining,
   formatRate,
   formatUptime,
   percent,
@@ -42,13 +40,6 @@ const {
   dl,
   dt,
   dd,
-  table,
-  thead,
-  tbody,
-  tr,
-  th,
-  td,
-  input,
 } = van.tags;
 
 const info = van.state(/** @type {any} */ (null));
@@ -65,10 +56,6 @@ const temperature = van.state(
 );
 const dnsCurrent = van.state(/** @type {string[]} */ ([]));
 const offloading = van.state(/** @type {'' | 'none' | 'software' | 'hardware'} */ (''));
-const editingAlias = van.state('');
-const aliasDraft = van.state('');
-const aliasError = van.state('');
-const aliasBusy = van.state(false);
 const history = van.state({
   /** @type {number[]} */ load1: [],
   /** @type {number[]} */ load5: [],
@@ -673,7 +660,7 @@ function start() {
   void loadAliases();
 
   document.addEventListener('mana:refresh', () => {
-    if (route.val === '/' && !document.hidden && !editingAlias.val) {
+    if (route.val === '/' && !document.hidden) {
       void loadDashboard();
     }
   });
@@ -1039,261 +1026,11 @@ function charts() {
 }
 
 /** @returns {HTMLElement} */
-function clientsPanel() {
-  const clients = () => mergeClients(wired.val, vpn.val);
-
-  /**
-   * @param {import('../lib/clients.js').Client} client
-   * @returns {string}
-   */
-  function aliasKey(client) {
-    return (client.mac !== '—' ? client.mac : client.id).toLowerCase();
-  }
-
-  /**
-   * @param {import('../lib/clients.js').Client} client
-   * @returns {void}
-   */
-  function startAliasEdit(client) {
-    const key = aliasKey(client);
-    editingAlias.val = key;
-    aliasDraft.val = aliases.val[key] ?? '';
-    aliasError.val = '';
-  }
-
-  /** @returns {void} */
-  function cancelAlias() {
-    if (aliasBusy.val) return;
-    editingAlias.val = '';
-  }
-
-  /**
-   * @param {import('../lib/clients.js').Client} client
-   * @returns {Promise<void>}
-   */
-  async function saveClientAlias(client) {
-    if (aliasBusy.val) return;
-
-    aliasBusy.val = true;
-    aliasError.val = '';
-
-    try {
-      await persistAlias(aliasKey(client), aliasDraft.val);
-      editingAlias.val = '';
-    } catch (err) {
-      aliasError.val = t('dashboard.aliasError', {
-        error: err instanceof Error ? err.message : String(err),
-      });
-    } finally {
-      aliasBusy.val = false;
-    }
-  }
-
-  return section(
-    { class: 'panel' },
-    div(
-      { class: 'panel-h' },
-      h2(t('dashboard.clients')),
-      span({ class: 'sub' }, () =>
-        clients().length === 1
-          ? t('dashboard.oneDevice')
-          : t('dashboard.clientsCount', { count: clients().length }),
-      ),
-    ),
-    () =>
-      aliasError.val
-        ? div(
-            { class: 'alert alias-alert', role: 'alert' },
-            icon('alert', 16),
-            span(aliasError),
-          )
-        : null,
-    div(
-      { class: 'table-wrap' },
-      table(
-        thead(
-          tr(
-            th(t('dashboard.device')),
-            th(t('dashboard.connection')),
-            th(t('dashboard.ip')),
-            th(t('dashboard.mac')),
-            th(t('dashboard.lastSeenLease')),
-            th(t('dashboard.state')),
-          ),
-        ),
-        tbody(
-          clients().map((client) => {
-            const key = aliasKey(client);
-            const alias = aliases.val[key];
-
-            return tr(
-              td(
-                div(
-                  { class: 'iface-name' },
-                  span(
-                    { class: 'iface-icon' },
-                    icon(client.connection === 'vpn' ? 'network' : 'plug', 16),
-                  ),
-                  () => {
-                    if (editingAlias.val !== key) {
-                      return span(
-                        b(
-                          {
-                            class: 'client-name',
-                            title: t('dashboard.aliasHint'),
-                            onclick: () => startAliasEdit(client),
-                          },
-                          alias || client.name,
-                        ),
-                        alias ? small({ class: 'mono' }, client.name) : null,
-                      );
-                    }
-
-                    const field = input({
-                      class: 'alias-input',
-                      type: 'text',
-                      value: aliasDraft,
-                      placeholder: client.name,
-                      maxlength: 64,
-                      disabled: aliasBusy,
-                      oninput: (/** @type {Event} */ event) => {
-                        if (event.target instanceof HTMLInputElement) {
-                          aliasDraft.val = event.target.value;
-                        }
-                      },
-                      onkeydown: (/** @type {KeyboardEvent} */ event) => {
-                        if (event.key === 'Enter') {
-                          event.preventDefault();
-                          void saveClientAlias(client);
-                        } else if (event.key === 'Escape') {
-                          event.preventDefault();
-                          cancelAlias();
-                        }
-                      },
-                      onblur: () => {
-                        if (editingAlias.val === key && !aliasBusy.val) cancelAlias();
-                      },
-                    });
-
-                    queueMicrotask(() => {
-                      field.focus();
-                      field.select();
-                    });
-
-                    return field;
-                  },
-                ),
-              ),
-              td(
-                span(
-                  { class: `badge ${client.connection}` },
-                  span({ class: 'dot' }),
-                  client.connection === 'vpn' ? t('dashboard.vpn') : t('dashboard.wired'),
-                ),
-              ),
-              td({ class: 'mono' }, client.ip),
-              td(
-                { class: 'mono muted' },
-                client.mac === '—' ? t('dashboard.noMacVpn') : client.mac,
-              ),
-              td(
-                { class: 'muted' },
-                client.connection === 'vpn'
-                  ? formatLastSeen(client.handshake)
-                  : formatLeaseRemaining(client.expires),
-              ),
-              td(
-                span(
-                  { class: `badge ${client.online ? 'ok' : 'off'}` },
-                  span({ class: 'dot' }),
-                  client.online ? t('dashboard.online') : t('dashboard.offline'),
-                ),
-              ),
-            );
-          }),
-        ),
-      ),
-    ),
-  );
-}
-
-/** @returns {HTMLElement} */
-function interfacesPanel() {
-  return section(
-    { class: 'panel' },
-    div(
-      { class: 'panel-h' },
-      h2(t('dashboard.interfaces')),
-      span(
-        { class: 'sub' },
-        () => t('dashboard.activeOf', { active: activeCount(), total: interfaces.val.length }),
-      ),
-    ),
-    div(
-      { class: 'table-wrap' },
-      table(
-        thead(
-          tr(
-            th(t('dashboard.interface')),
-            th(t('dashboard.state')),
-            th(t('dashboard.protocol')),
-            th(t('dashboard.address')),
-            th(t('dashboard.traffic')),
-            th(t('dashboard.upSince')),
-          ),
-        ),
-        tbody(
-          interfaces.val.map((iface) =>
-            tr(
-              td(
-                div(
-                  { class: 'iface-name' },
-                  span({ class: 'iface-icon' }, icon('plug', 16)),
-                  span(
-                    b({ class: 'mono' }, iface.interface ?? '—'),
-                    small({ class: 'mono' }, iface.device ?? ''),
-                  ),
-                ),
-              ),
-              td(
-                span(
-                  { class: `badge ${iface.up ? 'ok' : 'off'}` },
-                  span({ class: 'dot' }),
-                  iface.up ? t('common.up') : t('common.down'),
-                ),
-              ),
-              td(iface.proto ?? '—'),
-              td({ class: 'mono' }, primaryAddress(iface)),
-              td(
-                div(
-                  { class: 'traffic' },
-                  span(icon('arrow-down', 13), formatBytes(iface.statistics?.rx_bytes)),
-                  span(icon('arrow-up', 13), formatBytes(iface.statistics?.tx_bytes)),
-                ),
-              ),
-              td(
-                { class: 'muted' },
-                iface.up ? () => formatUptime(interfaceUptime(iface)) : '—',
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-/** @returns {HTMLElement} */
 function content() {
   return div(
     tiles(),
     div({ class: 'dashboard-grid' }, topologyPanel(), routerPanel()),
     charts(),
-    div(
-      { class: 'dashboard-stack' },
-      clientsPanel(),
-      interfacesPanel(),
-    ),
   );
 }
 
