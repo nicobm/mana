@@ -315,8 +315,6 @@ const messages = {
     'dnsPage.notConfigured': 'Not configured',
     'dnsPage.notUsingDoh': 'Not using DoH',
     'dnsPage.usingDoh': 'Using DoH',
-    'dnsPage.dohStopped': 'DoH configured, not running',
-    'dnsPage.dohNotConfigured': 'DoH not configured',
     'dnsPage.instances': '{count} instances',
     'dnsPage.oneInstance': '1 instance',
     'dnsPage.browserNote':
@@ -342,10 +340,14 @@ const messages = {
     'dnsPage.forwards': 'DNS forwards',
     'dnsPage.add': 'Add',
     'dnsPage.placeholder': '127.0.0.1#5053 or /domain/',
-    'dnsPage.empty': 'No forwards configured.',
+    'dnsPage.empty': 'No DNS forwards configured.',
+    'dnsPage.emptyForceDns':
+      'No explicit dnsmasq forwards. Force DNS is sending DNS queries to HTTPS-DNS-Proxy.',
     'dnsPage.peerdns': 'WAN peer DNS',
     'dnsPage.peerdnsHelp':
       'If enabled, dnsmasq may use DNS servers advertised by the WAN. Read-only: mana only shows this setting.',
+    'dnsPage.unmatchedForwards':
+      'These dnsmasq forwards have no matching DoH instance: {targets}. They may be stale.',
     'dnsPage.staged': 'DNS changes staged. Use Apply to activate them.',
     'dnsPage.doh': 'DNS over HTTPS (DoH) service',
     'fw.title': 'Firewall',
@@ -828,8 +830,6 @@ const messages = {
     'dnsPage.notConfigured': 'No configurado',
     'dnsPage.notUsingDoh': 'Sin DoH',
     'dnsPage.usingDoh': 'Usando DoH',
-    'dnsPage.dohStopped': 'DoH configurado, sin ejecutar',
-    'dnsPage.dohNotConfigured': 'DoH no configurado',
     'dnsPage.instances': '{count} instancias',
     'dnsPage.oneInstance': '1 instancia',
     'dnsPage.browserNote':
@@ -852,13 +852,17 @@ const messages = {
       'dnsmasq muestra {upstream} como upstream. Verificá desde un dispositivo de la LAN con dnsleaktest.com.',
     'dnsPage.status.none': 'HTTPS-DNS-Proxy no está configurado',
     'dnsPage.status.noneDetail': 'Este router está usando {upstream}.',
-    'dnsPage.forwards': 'Forwards de DNS',
+    'dnsPage.forwards': 'Reenvíos de DNS',
     'dnsPage.add': 'Agregar',
     'dnsPage.placeholder': '127.0.0.1#5053 o /dominio/',
-    'dnsPage.empty': 'No hay forwards configurados.',
+    'dnsPage.empty': 'No hay reenvíos de DNS configurados.',
+    'dnsPage.emptyForceDns':
+      'No hay reenvíos explícitos de dnsmasq. Force DNS está enviando las consultas DNS a HTTPS-DNS-Proxy.',
     'dnsPage.peerdns': 'DNS del peer WAN',
     'dnsPage.peerdnsHelp':
       'Si está activado, dnsmasq puede usar los DNS anunciados por el WAN. Solo lectura: mana solo muestra esta configuración.',
+    'dnsPage.unmatchedForwards':
+      'Estos reenvíos de dnsmasq no tienen una instancia DoH que escuche ahí: {targets}. Pueden estar obsoletos.',
     'dnsPage.staged': 'Cambios de DNS guardados. Usá Aplicar para activarlos.',
     'dnsPage.doh': 'Servicio DNS over HTTPS (DoH)',
     'dnsPage.openDoh': 'Abrir DoH',

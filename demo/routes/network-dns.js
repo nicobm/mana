@@ -33,6 +33,15 @@ function isWan(iface) {
 }
 
 /**
+ * @param {unknown} value
+ * @returns {string[]}
+ */
+function listValues(value) {
+  if (Array.isArray(value)) return value.map(String).filter(Boolean);
+  return value == null || value === '' ? [] : [String(value)];
+}
+
+/**
  * @param {string} value
  * @returns {{ address: string, port: string }}
  */
@@ -90,6 +99,25 @@ function dohMatches() {
   }
 
   return matches;
+}
+
+/**
+ * Loopback forwards with a port but no matching DoH instance. These are usually
+ * stale entries left by a removed backup instance.
+ *
+ * @returns {string[]}
+ */
+function unmatchedDohForwards() {
+  return forwards.val.filter((forward) => {
+    const parsed = parseForward(forward);
+    const address = normalizeAddress(parsed.address);
+    const loopback =
+      address === '127.0.0.1' || address === '::1' || address === 'localhost';
+
+    if (!loopback || !parsed.port) return false;
+
+    return !dohInstances.val.some((instance) => matchesDoh(forward, instance));
+  });
 }
 
 /**
@@ -237,14 +265,20 @@ async function load() {
     ]);
 
     const values = dhcp?.values ?? {};
-    const entry = Object.entries(values).find(
+    const dnsmasqEntries = Object.entries(values).filter(
       ([key]) => key === 'dnsmasq' || key.startsWith('@dnsmasq'),
     );
+    const servers = new Set();
 
-    if (entry) {
-      const server = /** @type {any} */ (entry[1])?.server;
-      forwards.val = Array.isArray(server) ? server : server ? [server] : [];
+    for (const [, value] of dnsmasqEntries) {
+      const entry = /** @type {Record<string, any>} */ (value);
+
+      for (const key of ['server', 'doh_server', 'doh_backup_server']) {
+        for (const item of listValues(entry?.[key])) servers.add(item);
+      }
     }
+
+    forwards.val = [...servers];
 
     const wan = network?.values?.wan ?? {};
     peerdns.val = wan.peerdns == null ? true : wan.peerdns === '1' || wan.peerdns === true;
@@ -420,7 +454,10 @@ function forwardsPanel() {
               { class: 'domain-list' },
               forwards.val.map((entry) => code({ class: 'domain-chip' }, entry)),
             )
-          : p({ class: 'muted' }, t('dnsPage.empty')),
+          : p(
+              { class: 'muted' },
+              forceDnsActive() ? t('dnsPage.emptyForceDns') : t('dnsPage.empty'),
+            ),
       dl(
         { class: 'kv' },
         dt(t('dnsPage.peerdns')),
@@ -433,6 +470,15 @@ function forwardsPanel() {
         ),
       ),
       p({ class: 'service-note' }, t('dnsPage.peerdnsHelp')),
+      () => {
+        const unmatched = unmatchedDohForwards();
+        return unmatched.length
+          ? p(
+              { class: 'service-note warn-note' },
+              t('dnsPage.unmatchedForwards', { targets: unmatched.join(', ') }),
+            )
+          : null;
+      },
     ),
   );
 }
@@ -448,13 +494,6 @@ export function dnsPage() {
       breadcrumb: t('nav.network'),
       title: () => t('dnsPage.title'),
       sub: () => t('dnsPage.subtitle'),
-      meta: () => {
-        const state = dnsState();
-        if (state.kind === 'ok') return t('dnsPage.usingDoh');
-        if (state.kind === 'stopped') return t('dnsPage.dohStopped');
-        if (state.kind === 'notUsed') return t('dnsPage.notUsingDoh');
-        return t('dnsPage.dohNotConfigured');
-      },
     }),
     () =>
       loading.val
@@ -484,9 +523,15 @@ registerDiagnostics(
     doh_settings: dohSettings.val,
     doh_status: dohStatus.val,
     detected: dnsState(),
+    unmatched_forwards: unmatchedDohForwards(),
   }),
   () => {
     const kind = dnsState().kind;
-    return Boolean(error.val) || kind === 'stopped' || kind === 'notUsed';
+    return (
+      Boolean(error.val) ||
+      kind === 'stopped' ||
+      kind === 'notUsed' ||
+      unmatchedDohForwards().length > 0
+    );
   },
 );
