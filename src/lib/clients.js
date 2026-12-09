@@ -11,6 +11,7 @@
  * @property {number} [rx]
  * @property {number} [tx]
  * @property {number} [handshake]
+ * @property {number} [expires]
  */
 
 /**
@@ -18,7 +19,13 @@
  * @returns {Client[]}
  */
 export function clientsFromLeases(reply) {
-  const leases = Array.isArray(reply?.dhcp_leases4) ? reply.dhcp_leases4 : [];
+  const leases = Array.isArray(reply?.dhcp_leases4)
+    ? reply.dhcp_leases4
+    : Array.isArray(reply?.dhcp_leases)
+      ? reply.dhcp_leases
+      : Array.isArray(reply?.leases)
+        ? reply.leases
+        : [];
   const now = Date.now() / 1000;
 
   return leases.map((/** @type {any} */ lease) => {
@@ -33,6 +40,7 @@ export function clientsFromLeases(reply) {
       mac,
       connection: 'wired',
       online: !expires || expires > now,
+      expires,
     };
   });
 }

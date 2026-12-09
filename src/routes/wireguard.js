@@ -6,7 +6,7 @@ import { icon } from '../components/icons.js';
 import { serviceHeader } from '../components/service-page.js';
 import { demoMode } from '../lib/demo.js';
 import { registerDiagnostics } from '../lib/diagnostics.js';
-import { formatBytes } from '../lib/format.js';
+import { formatBytes, formatLastSeen } from '../lib/format.js';
 import { t } from '../lib/i18n.js';
 import { routerHost } from '../lib/host.js';
 import { route } from '../lib/router.js';
@@ -23,7 +23,7 @@ import {
   wgRuntime,
 } from '../lib/wireguard.js';
 
-const { div, section, h2, p, span, b, table, thead, tbody, tr, th, td, dl, dt, dd, details, summary, pre } = van.tags;
+const { div, section, h2, p, span, b, small, table, thead, tbody, tr, th, td, dl, dt, dd, details, summary, pre } = van.tags;
 
 const WG = /** @type {import('../lib/services.js').Service} */ (serviceById('wireguard'));
 
@@ -38,21 +38,6 @@ function subscribeHeartbeat() {
   document.addEventListener('mana:refresh', () => {
     if (route.val === '/wireguard' && !document.hidden) void loadWireguard();
   });
-}
-
-/**
- * @param {number | undefined} handshake
- * @returns {string}
- */
-function handshakeLabel(handshake) {
-  const seconds = Number(handshake ?? 0);
-  if (!seconds) return t('wg.never');
-
-  const ago = Math.max(0, Math.floor(Date.now() / 1000 - seconds));
-  if (ago < 60) return t('wg.secondsAgo', { n: ago });
-  if (ago < 3600) return t('wg.minutesAgo', { n: Math.floor(ago / 60) });
-  if (ago < 86400) return t('wg.hoursAgo', { n: Math.floor(ago / 3600) });
-  return t('wg.overADay');
 }
 
 /**
@@ -115,7 +100,7 @@ function summaryPanel() {
 /** @returns {HTMLElement[]} */
 function peerRows() {
   if (!wgPeers.val.length) {
-    return [tr(td({ colspan: 7 }, p({ class: 'muted' }, t('wg.noPeers'))))];
+    return [tr(td({ colspan: 6 }, p({ class: 'muted' }, t('wg.noPeers'))))];
   }
 
   return wgPeers.val.map((peer) => {
@@ -131,16 +116,19 @@ function peerRows() {
       td(b(peerName(peer))),
       td({ class: 'mono' }, peer.allowedIps.join(', ') || '—'),
       td({ class: 'mono' }, endpoint),
-      td({ class: 'muted' }, handshakeLabel(runtime?.latest_handshake)),
-      td({ class: 'mono' }, formatBytes(Number(runtime?.transfer_rx ?? 0))),
-      td({ class: 'mono' }, formatBytes(Number(runtime?.transfer_tx ?? 0))),
       td(
-        span(
-          { class: `badge ${online ? 'ok' : 'off'}` },
-          span({ class: 'dot' }),
-          online ? t('wg.online') : t('wg.idle'),
+        div(
+          { class: 'peer-seen' },
+          span(
+            { class: `badge ${online ? 'ok' : 'off'}` },
+            span({ class: 'dot' }),
+            online ? t('wg.online') : t('wg.idle'),
+          ),
+          small({ class: 'muted' }, formatLastSeen(runtime?.latest_handshake)),
         ),
       ),
+      td({ class: 'mono' }, formatBytes(Number(runtime?.transfer_rx ?? 0))),
+      td({ class: 'mono' }, formatBytes(Number(runtime?.transfer_tx ?? 0))),
     );
   });
 }
@@ -235,10 +223,9 @@ function pageContent() {
               th(t('wg.peer')),
               th(t('wg.allowedIps')),
               th(t('wg.endpoint')),
-              th(t('wg.handshake')),
+              th(t('wg.lastSeen')),
               th(t('dashboard.rx')),
               th(t('dashboard.tx')),
-              th(t('wg.state')),
             ),
           ),
           tbody(.../** @type {any} */ (peerRows())),

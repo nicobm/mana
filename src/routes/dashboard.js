@@ -5,7 +5,14 @@ import { icon } from '../components/icons.js';
 import { aliases, loadAliases, saveAlias as persistAlias } from '../lib/aliases.js';
 import { clientsFromLeases, mergeClients, peersFromWireGuard } from '../lib/clients.js';
 import { registerDiagnostics } from '../lib/diagnostics.js';
-import { formatBytes, formatRate, formatUptime, percent } from '../lib/format.js';
+import {
+  formatBytes,
+  formatLastSeen,
+  formatLeaseRemaining,
+  formatRate,
+  formatUptime,
+  percent,
+} from '../lib/format.js';
 import { t } from '../lib/i18n.js';
 import { refreshMs } from '../lib/refresh.js';
 import { batch, call } from '../lib/rpc.js';
@@ -50,6 +57,7 @@ const aliasBusy = van.state(false);
 const history = van.state({
   /** @type {number[]} */ load1: [],
   /** @type {number[]} */ load5: [],
+  /** @type {number[]} */ load15: [],
   /** @type {number[]} */ memory: [],
   /** @type {number[]} */ rx: [],
   /** @type {number[]} */ tx: [],
@@ -122,7 +130,7 @@ function memoryPercent() {
  * @returns {string}
  */
 function formatLocalTime(epoch) {
-  const zone = String(systemConfig.val?.zonename ?? 'UTC').replaceAll(' ', '_');
+  const zone = String(systemConfig.val?.zonename ?? '').replaceAll(' ', '_');
   const hourCycle =
     systemConfig.val?.clock_hourcycle === 'h12'
       ? 'h12'
@@ -130,13 +138,17 @@ function formatLocalTime(epoch) {
         ? 'h23'
         : undefined;
 
+  /** @type {Intl.DateTimeFormatOptions} */
+  const options = {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    hourCycle,
+  };
+
+  if (zone) options.timeZone = zone;
+
   try {
-    return new Intl.DateTimeFormat(undefined, {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-      hourCycle,
-      timeZone: zone,
-    }).format(new Date(epoch * 1000));
+    return new Intl.DateTimeFormat(undefined, options).format(new Date(epoch * 1000));
   } catch {
     return new Date(epoch * 1000).toISOString();
   }
@@ -210,7 +222,17 @@ async function loadDashboard() {
     interfaces.val = dumpReply?.interface ?? [];
 
     const values = configReply?.values ?? {};
+    const systemSections = Object.values(values).filter(
+      (value) => value && typeof value === 'object',
+    );
+
     systemConfig.val =
+      systemSections.find(
+        (value) => /** @type {any} */ (value).zonename != null,
+      ) ??
+      systemSections.find(
+        (value) => /** @type {any} */ (value).timezone != null,
+      ) ??
       values['@system[0]'] ??
       values.system ??
       (values.hostname ? values : {});
@@ -226,6 +248,7 @@ async function loadDashboard() {
 
     appendHistory('load1', Number(info.val?.load?.[0] ?? 0));
     appendHistory('load5', Number(info.val?.load?.[1] ?? 0));
+    appendHistory('load15', Number(info.val?.load?.[2] ?? 0));
     appendHistory('memory', memoryPercent());
     appendHistory('rx', lastWan.rateRx);
     appendHistory('tx', lastWan.rateTx);
@@ -343,7 +366,10 @@ function tiles() {
     section(
       { class: 'tile' },
       div({ class: 'tile-k' }, icon('system', 15), t('dashboard.loadShort')),
-      div({ class: 'tile-v mono' }, () => info.val?.load?.[0]?.toFixed(2) ?? '—'),
+      div(
+        { class: 'tile-v mono' },
+        () => info.val?.load?.map((value) => value.toFixed(2)).join(', ') ?? '—',
+      ),
       div({ class: 'tile-sub' }, t('dashboard.loadSub')),
     ),
     section(
@@ -406,7 +432,10 @@ function routerPanel() {
         dt(t('system.localTime')),
         dd({ class: 'mono' }, () => formatLocalTime(currentLocalEpoch())),
         dt(t('system.timezone')),
-        dd({ class: 'mono' }, () => systemConfig.val?.zonename ?? '—'),
+        dd(
+          { class: 'mono' },
+          () => systemConfig.val?.zonename || systemConfig.val?.timezone || '—',
+        ),
         dt(t('dashboard.system')),
         dd(() => board.val?.system ?? '—'),
         dt(t('dashboard.kernel')),
@@ -422,7 +451,11 @@ function routerPanel() {
           (wan()?.['dns-server'] ?? []).join(', ') || '—',
         ),
         dt(t('dashboard.load')),
-        dd({ class: 'mono' }, () => info.val?.load?.map((value) => value.toFixed(2)).join('  ') ?? '—'),
+        dd(
+          { class: 'mono' },
+          () =>
+            info.val?.load?.map((value) => value.toFixed(2)).join(', ') ?? '—',
+        ),
         dt(t('dashboard.memory')),
         dd(() => t('dashboard.memoryUsed', { percent: `${memoryPercent()}%` })),
       ),
@@ -476,6 +509,12 @@ function charts() {
             label: t('dashboard.load5'),
             values: history.val.load5,
             variant: 'muted',
+            format: (value) => value.toFixed(2),
+          },
+          {
+            label: t('dashboard.load15'),
+            values: history.val.load15,
+            variant: 'dim',
             format: (value) => value.toFixed(2),
           },
         ],
@@ -598,6 +637,7 @@ function clientsPanel() {
             th(t('dashboard.connection')),
             th(t('dashboard.ip')),
             th(t('dashboard.mac')),
+            th(t('dashboard.lastSeenLease')),
             th(t('dashboard.state')),
           ),
         ),
@@ -672,7 +712,16 @@ function clientsPanel() {
                 ),
               ),
               td({ class: 'mono' }, client.ip),
-              td({ class: 'mono muted' }, client.mac),
+              td(
+                { class: 'mono muted' },
+                client.mac === '—' ? t('dashboard.noMacVpn') : client.mac,
+              ),
+              td(
+                { class: 'muted' },
+                client.connection === 'vpn'
+                  ? formatLastSeen(client.handshake)
+                  : formatLeaseRemaining(client.expires),
+              ),
               td(
                 span(
                   { class: `badge ${client.online ? 'ok' : 'off'}` },

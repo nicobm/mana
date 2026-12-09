@@ -1702,22 +1702,6 @@ input::placeholder {
   line-height: 1.4;
 }
 
-.ab-action {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-}
-
-.ab-action.block {
-  color: var(--ink-dim);
-}
-
-.ab-action.allow {
-  color: var(--good);
-}
-
 .ab-size {
   color: var(--ink-dim);
   font-variant-numeric: tabular-nums;
@@ -1933,6 +1917,12 @@ small {
   stroke-width: 1.5;
 }
 
+.chart-line.dim {
+  stroke: var(--muted);
+  stroke-width: 1.2;
+  opacity: 0.55;
+}
+
 .chart-line.good {
   stroke: var(--good);
 }
@@ -1951,6 +1941,11 @@ small {
 
 .chart-dot.muted {
   fill: var(--muted);
+}
+
+.chart-dot.dim {
+  fill: var(--muted);
+  opacity: 0.55;
 }
 
 .chart-dot.good {
@@ -1989,6 +1984,11 @@ small {
 
 .chart-swatch.muted {
   background: var(--muted);
+}
+
+.chart-swatch.dim {
+  background: var(--muted);
+  opacity: 0.55;
 }
 
 .chart-swatch.good {
@@ -2566,4 +2566,11 @@ small {
 
 .warn-note {
   color: var(--warn) !important;
+}
+
+.peer-seen {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
 }

@@ -48,7 +48,7 @@ function formatCount(value) {
 /** @returns {HTMLElement[]} */
 function listRows() {
   if (!adblockLists.val.length) {
-    return [tr(td({ colspan: 4 }, p({ class: 'muted' }, t('ab.noLists'))))];
+    return [tr(td({ colspan: 3 }, p({ class: 'muted' }, t('ab.noLists'))))];
   }
 
   return adblockLists.val.map((list) =>
@@ -58,12 +58,6 @@ function listRows() {
           { class: 'list-name' },
           b(list.name),
           small({ class: 'mono list-url' }, list.url),
-        ),
-      ),
-      td(
-        span(
-          { class: `ab-action ${list.action === 'allow' ? 'allow' : 'block'}` },
-          list.action === 'allow' ? t('ab.allow') : t('ab.block'),
         ),
       ),
       td(
@@ -157,7 +151,6 @@ function pageContent() {
                   thead(
                     tr(
                       th(t('ab.colList')),
-                      th(t('ab.colAction')),
                       th(t('field.enabled')),
                       th(t('ab.colSize')),
                     ),
